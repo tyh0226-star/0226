@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXUS ARCADE · 星際遊戲大廳與作品收藏庫</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #020617;
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+
+        .cyber-glass {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+        }
+
+        .game-card {
+            background: linear-gradient(155deg, rgba(15, 23, 42, 0.92) 0%, rgba(30, 41, 59, 0.85) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .game-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%;
+            width: 50%; height: 100%;
+            background: linear-gradient(to right, transparent, rgba(56, 189, 248, 0.15), transparent);
+            transform: skewX(-25deg);
+            transition: left 0.6s ease;
+            pointer-events: none;
+        }
+        .game-card:hover::before {
+            left: 150%;
+        }
+        .game-card:hover {
+            transform: translateY(-6px);
+            border-color: #22d3ee;
+            box-shadow: 0 12px 30px rgba(34, 211, 238, 0.3), inset 0 0 18px rgba(34, 211, 238, 0.15);
+        }
+
+        .drop-zone-active {
+            border-color: #22d3ee !important;
+            background: rgba(8, 145, 178, 0.22) !important;
+            box-shadow: 0 0 35px rgba(34, 211, 238, 0.5) !important;
+            transform: scale(1.01);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.7); }
+        ::-webkit-scrollbar-thumb { background: #0284c7; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col relative selection:bg-cyan-500 selection:text-slate-950">
+
+    <!-- Ambient Starfield Canvas -->
+    <canvas id="bgCanvas" class="fixed inset-0 pointer-events-none z-0"></canvas>
+
+    <!-- Top Navigation Bar -->
+    <header class="relative z-20 w-full px-4 sm:px-6 py-3.5 border-b border-cyan-500/30 bg-slate-950/90 backdrop-blur-md flex flex-wrap justify-between items-center gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-purple-700 flex items-center justify-center text-2xl shadow-[0_0_20px_rgba(34,211,238,0.6)] border border-cyan-300">
+                🚀
+            </div>
+            <div>
+                <h1 class="text-lg sm:text-2xl font-black font-orbitron tracking-wider bg-gradient-to-r from-cyan-300 via-sky-400 to-purple-400 bg-clip-text text-transparent">
+                    NEXUS ARCADE · 星際遊戲大廳
+                </h1>
+                <div class="text-[11px] text-cyan-200/70">專屬科幻作品收藏庫 ‧ 支援拖曳檔案 / 貼上原始碼 / 網址嵌入</div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+            <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-cyan-500/30 text-xs text-cyan-300">
+                <i class="fa-solid fa-database"></i> 已收錄模組: <span id="totalGamesCount" class="font-orbitron font-bold text-white text-sm">0</span>
+            </div>
+            <button onclick="openImportModal('code')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs sm:text-sm shadow-[0_0_18px_rgba(34,211,238,0.45)] transition transform active:scale-95 flex items-center gap-2">
+                <i class="fa-solid fa-plus"></i> 丟入新遊戲
+            </button>
+            <button onclick="toggleMute()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-gray-300 flex items-center justify-center transition" title="音效開關">
+                <i id="muteIcon" class="fa-solid fa-volume-high"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Hub Content -->
+    <main class="relative z-10 w-full max-w-7xl mx-auto p-4 sm:p-6 flex-grow flex flex-col gap-6">
+
+        <!-- Quick Drop & Import Zone -->
+        <section id="dropZone" class="cyber-glass rounded-2xl p-5 sm:p-6 border-2 border-dashed border-cyan-500/45 text-center transition-all cursor-pointer relative group" onclick="triggerFileUpload()">
+            <input type="file" id="fileInput" accept=".html,.htm" multiple class="hidden" onchange="handleFilesSelected(event)">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-4 text-left">
+                    <div class="w-14 h-14 rounded-2xl bg-cyan-950/90 border border-cyan-400/60 flex items-center justify-center text-3xl text-cyan-300 group-hover:scale-110 transition shadow-[0_0_20px_rgba(34,211,238,0.25)] shrink-0">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-cyan-200">
+                            將你的網頁遊戲 <span class="text-amber-300 underline decoration-amber-400/60">拖曳至此處</span> 或點擊上傳 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 text-xs">.html</code> 檔案
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-1">
+                            所有匯入的遊戲都會自動安全儲存在本機瀏覽器資料庫中，隨時一鍵啟動、全螢幕遊玩或匯出備份！
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2 shrink-0" onclick="event.stopPropagation()">
+                    <button onclick="triggerFileUpload()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-300 text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-code"></i> 選取 HTML 檔
+                    </button>
+                    <button onclick="openImportModal('code')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-purple-500/40 text-purple-300 text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-code"></i> 貼上原始碼
+                    </button>
+                    <button onclick="openImportModal('url')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-link"></i> 貼上網址
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Filter & Search Bar -->
+        <section class="flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto" id="categoryTabs">
+                <button onclick="setFilter('ALL')" data-cat="ALL" class="cat-btn px-3.5 py-1.5 rounded-lg bg-cyan-600 text-white font-bold text-xs shadow-[0_0_12px_rgba(8,145,178,0.5)] transition">
+                    全部作品
+                </button>
+                <button onclick="setFilter('大富翁對決')" data-cat="大富翁對決" class="cat-btn px-3.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition">
+                    🎲 大富翁對決
+                </button>
+                <button onclick="setFilter('卡牌撲克')" data-cat="卡牌撲克" class="cat-btn px-3.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition">
+                    🃏 卡牌撲克
+                </button>
+                <button onclick="setFilter('科幻冒險')" data-cat="科幻冒險" class="cat-btn px-3.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition">
+                    ⚔️ 科幻冒險
+                </button>
+                <button onclick="setFilter('自訂匯入')" data-cat="自訂匯入" class="cat-btn px-3.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition">
+                    📦 自訂匯入
+                </button>
+            </div>
+
+            <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="searchInput" oninput="renderGamesGrid()" placeholder="搜尋遊戲名稱或標籤..." class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs text-white placeholder-slate-500">
+            </div>
+        </section>
+
+        <!-- Games Grid -->
+        <section id="gamesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- Game cards injected dynamically -->
+        </section>
+
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toastBox" class="fixed bottom-5 right-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="cyber-glass border-cyan-400 px-4 py-3 rounded-xl flex items-center gap-3 shadow-[0_0_25px_rgba(34,211,238,0.4)]">
+            <i id="toastIcon" class="fa-solid fa-circle-check text-cyan-400 text-lg"></i>
+            <span id="toastMsg" class="text-xs sm:text-sm font-bold text-white">操作成功！</span>
+        </div>
+    </div>
+
+    <!-- Import / Add Game Modal -->
+    <div id="importModal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center hidden p-4">
+        <div class="cyber-glass border border-cyan-500/50 p-5 sm:p-6 rounded-2xl w-full max-w-2xl flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center border-b border-cyan-500/30 pb-3 mb-4">
+                <h2 class="text-lg font-orbitron font-bold text-cyan-300 flex items-center gap-2">
+                    <i class="fa-solid fa-satellite-dish"></i> 封裝並丟入新遊戲模組
+                </h2>
+                <button onclick="closeImportModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Mode Switch Tabs -->
+            <div class="flex gap-2 mb-4">
+                <button id="tabModeCode" onclick="switchImportMode('code')" class="flex-1 py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs transition">
+                    <i class="fa-solid fa-code"></i> 貼上 HTML 完整原始碼
+                </button>
+                <button id="tabModeUrl" onclick="switchImportMode('url')" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold text-xs transition">
+                    <i class="fa-solid fa-link"></i> 嵌入外部網頁網址 (URL)
+                </button>
+            </div>
+
+            <div class="space-y-3 overflow-y-auto pr-1 flex-grow">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-300 mb-1">遊戲名稱 *</label>
+                        <input type="text" id="inpGameTitle" placeholder="例如：星際撲克比大小大亨" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1">分類標籤</label>
+                        <select id="inpGameCategory" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm text-white">
+                            <option value="自訂匯入">📦 自訂匯入</option>
+                            <option value="卡牌撲克">🃏 卡牌撲克</option>
+                            <option value="大富翁對決">🎲 大富翁對決</option>
+                            <option value="科幻冒險">⚔️ 科幻冒險</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1">封面圖示 (Emoji)</label>
+                        <input type="text" id="inpGameIcon" value="🎮" maxlength="4" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 focus:outline-none text-center text-lg">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block text-xs font-bold text-slate-300 mb-1">簡短玩法介紹</label>
+                        <input type="text" id="inpGameDesc" placeholder="例如：5張手牌心理博弈、20種戰術技能、先奪3勝前進兩圈奪冠！" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm text-white">
+                    </div>
+                </div>
+
+                <!-- Code Input Panel -->
+                <div id="panelCodeInput">
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="text-xs font-bold text-cyan-300">貼上完整的 HTML 程式碼 *</label>
+                        <span class="text-[10px] text-slate-400">支援單一 HTML 檔（含 CSS 與 JS）</span>
+                    </div>
+                    <textarea id="inpGameCode" rows="8" placeholder="<!DOCTYPE html>&#10;<html>&#10;  將你複製的整份遊戲程式碼貼在這裡...&#10;</html>" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs font-mono text-emerald-300"></textarea>
+                </div>
+
+                <!-- URL Input Panel -->
+                <div id="panelUrlInput" class="hidden">
+                    <label class="block text-xs font-bold text-amber-300 mb-1">輸入遊戲網頁網址 (https://...) *</label>
+                    <input type="url" id="inpGameUrl" placeholder="https://example.com/my-game.html" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-amber-200">
+                    <p class="text-[11px] text-slate-400 mt-1.5">提示：部分外部網站若設有 X-Frame-Options 保護可能無法內嵌，建議直接貼上 HTML 原始碼最穩定！</p>
+                </div>
+            </div>
+
+            <div class="mt-5 pt-3 border-t border-slate-800 flex justify-end gap-2.5">
+                <button onclick="closeImportModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">取消</button>
+                <button onclick="saveImportedGame()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs sm:text-sm shadow-[0_0_15px_rgba(34,211,238,0.4)]">
+                    <i class="fa-solid fa-floppy-disk"></i> 確認封裝入庫
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fullscreen Embedded Sandbox Player Overlay -->
+    <div id="playerOverlay" class="fixed inset-0 z-50 bg-slate-950 flex flex-col hidden">
+        <!-- Player Control Toolbar -->
+        <div class="px-4 py-2.5 bg-slate-900 border-b border-cyan-500/40 flex flex-wrap justify-between items-center gap-2 shrink-0">
+            <div class="flex items-center gap-2.5">
+                <button onclick="closePlayer()" class="px-3 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow">
+                    <i class="fa-solid fa-arrow-left"></i> 返回大廳
+                </button>
+                <div class="h-5 w-[1px] bg-slate-700"></div>
+                <span id="playerGameIcon" class="text-xl">🎮</span>
+                <div>
+                    <h3 id="playerGameTitle" class="text-sm font-bold text-cyan-300 leading-tight">遊戲載入中...</h3>
+                    <span id="playerGameCat" class="text-[10px] text-slate-400">SANDBOX EXECUTION MODE</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="reloadActiveGame()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-300 text-xs font-bold flex items-center gap-1.5" title="重新啟動遊戲">
+                    <i class="fa-solid fa-rotate-right"></i> <span class="hidden sm:inline">重啟</span>
+                </button>
+                <button id="btnExportActive" onclick="exportActiveGameHTML()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-emerald-300 text-xs font-bold flex items-center gap-1.5" title="下載備份為 .html 檔案">
+                    <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">匯出 HTML</span>
+                </button>
+                <button onclick="toggleBrowserFullscreen()" class="px-3 py-1.5 rounded-lg bg-cyan-950 hover:bg-cyan-900 border border-cyan-500/50 text-cyan-200 text-xs font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-expand"></i> <span class="hidden sm:inline">全螢幕</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Sandbox Frame -->
+        <div class="flex-grow w-full h-full bg-black relative">
+            <iframe id="gameSandboxFrame" class="w-full h-full border-0" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"></iframe>
+        </div>
+    </div>
+
+    <script>
+        /* ================= INDEXEDDB STORAGE ENGINE ================= */
+        // Using IndexedDB so users can store dozens of large single-file HTML games without 5MB LocalStorage limits!
+        const DB_NAME = 'NexusArcadeDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'games';
+
+        let db = null;
+        let gamesList = [];
+        let currentFilter = 'ALL';
+        let currentImportMode = 'code';
+        let activePlayingGame = null;
+
+        function initDatabase() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const database = e.target.result;
+                    if (!database.objectStoreNames.contains(STORE_NAME)) {
+                        database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    db = e.target.result;
+                    resolve(db);
+                };
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        function getAllGamesFromDB() {
+            return new Promise((resolve) => {
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => resolve([]);
+            });
+        }
+
+        function saveGameToDB(gameObj) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.put(gameObj);
+                req.onsuccess = () => resolve();
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        function deleteGameFromDB(id) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.delete(id);
+                req.onsuccess = () => resolve();
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        /* ================= BUILT-IN STARTER MINI GAMES ================= */
+        // Pre-loaded playable sci-fi mini-modules so the lobby is immediately fun & ready to test!
+        const STARTER_GAMES = [
+            {
+                id: 'starter-poker-duel',
+                title: '星際撲克比大小：極速試玩版',
+                category: '卡牌撲克',
+                icon: '🃏',
+                desc: '內建示範模組：抽取全息撲克牌比拚點數與花色（♠>♥>♦>♣），隨時可替換為你的完整版！',
+                sourceType: 'code',
+                createdAt: Date.now() - 3000,
+                code: `<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"><\/script></head><body class="bg-slate-950 text-white min-h-screen flex flex-col items-center justify-center p-4 font-sans"><div class="max-w-md w-full bg-slate-900 border border-cyan-500/40 rounded-2xl p-6 text-center shadow-2xl"><h1 class="text-2xl font-black text-cyan-400 mb-2">🃏 星際撲克比大小</h1><p class="text-xs text-slate-400 mb-6">點擊抽牌與電腦 AI 一決高下（A最大，同點比花色）</p><div class="flex justify-around items-center my-6"><div class="p-4 rounded-xl bg-slate-800 border border-cyan-400 w-28"><div class="text-xs text-cyan-300 mb-1">玩家</div><div id="pCard" class="text-3xl font-black">❓</div></div><div class="text-xl font-black text-amber-400">VS</div><div class="p-4 rounded-xl bg-slate-800 border border-rose-400 w-28"><div class="text-xs text-rose-300 mb-1">電腦</div><div id="eCard" class="text-3xl font-black">❓</div></div></div><div id="res" class="text-sm font-bold text-amber-300 h-6 mb-4">準備抽牌...</div><button onclick="draw()" class="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black">立即抽牌對決</button></div><script>const suits=['♣','♦','♥','♠'],ranks=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];function draw(){const pR=Math.floor(Math.random()*13),pS=Math.floor(Math.random()*4),eR=Math.floor(Math.random()*13),eS=Math.floor(Math.random()*4);document.getElementById('pCard').textContent=suits[pS]+ranks[pR];document.getElementById('eCard').textContent=suits[eS]+ranks[eR];const win=(pR>eR)||(pR===eR&&pS>eS);document.getElementById('res').textContent=win?'⚡ 恭喜獲勝！你的牌面更大！':'💥 惜敗！電腦牌面壓制了你！';}<\/script></body></html>`
+            },
+            {
+                id: 'starter-dice-duel',
+                title: '星際雙骰豹子對決：極速試玩版',
+                category: '大富翁對決',
+                icon: '🎲',
+                desc: '內建示範模組：擲出兩顆全息骰子，雙胞胎「豹子」無條件通殺一般點數組合！',
+                sourceType: 'code',
+                createdAt: Date.now() - 2000,
+                code: `<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"><\/script></head><body class="bg-slate-950 text-white min-h-screen flex flex-col items-center justify-center p-4 font-sans"><div class="max-w-md w-full bg-slate-900 border border-amber-500/40 rounded-2xl p-6 text-center shadow-2xl"><h1 class="text-2xl font-black text-amber-400 mb-2">🎲 星際雙骰豹子對決</h1><p class="text-xs text-slate-400 mb-6">兩顆相同點數即為「豹子」，無條件擊敗非豹子點數！</p><div class="grid grid-cols-2 gap-4 my-6"><div class="p-4 rounded-xl bg-slate-800 border border-cyan-400"><div class="text-xs text-cyan-300 mb-1">玩家雙骰</div><div id="pDice" class="text-2xl font-black">🎲 🎲</div><div id="pInfo" class="text-xs text-amber-300 mt-1">-</div></div><div class="p-4 rounded-xl bg-slate-800 border border-rose-400"><div class="text-xs text-rose-300 mb-1">電腦雙骰</div><div id="eDice" class="text-2xl font-black">🎲 🎲</div><div id="eInfo" class="text-xs text-amber-300 mt-1">-</div></div></div><div id="res" class="text-sm font-bold text-emerald-300 h-6 mb-4">點擊按鈕擲骰！</div><button onclick="roll()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black">擲出雙骰</button></div><script>function roll(){const p1=1+Math.floor(Math.random()*6),p2=1+Math.floor(Math.random()*6),e1=1+Math.floor(Math.random()*6),e2=1+Math.floor(Math.random()*6);const pLeopard=p1===p2,eLeopard=e1===e2;document.getElementById('pDice').textContent=p1+' + '+p2;document.getElementById('eDice').textContent=e1+' + '+e2;document.getElementById('pInfo').textContent=pLeopard?'🔥 豹子！':'總和 '+(p1+p2);document.getElementById('eInfo').textContent=eLeopard?'🔥 豹子！':'總和 '+(e1+e2);let msg='⚖️ 平手！';if(pLeopard&&!eLeopard)msg='⚡ 豹子通殺！玩家大勝！';else if(!pLeopard&&eLeopard)msg='💀 電腦擲出豹子通殺！';else if(p1+p2>e1+e2)msg='✅ 點數總和勝出！';else if(p1+p2<e1+e2)msg='❌ 點數總和落敗！';document.getElementById('res').textContent=msg;}<\/script></body></html>`
+            },
+            {
+                id: 'starter-rps-scifi',
+                title: '猜拳：星雲再起 · 科幻對決試玩版',
+                category: '科幻冒險',
+                icon: '⚔️',
+                desc: '內建示範模組：等離子光刃、超新星核爆與量子防護罩的經典科幻猜拳對決！',
+                sourceType: 'code',
+                createdAt: Date.now() - 1000,
+                code: `<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"><\/script></head><body class="bg-slate-950 text-white min-h-screen flex flex-col items-center justify-center p-4 font-sans"><div class="max-w-md w-full bg-slate-900 border border-purple-500/40 rounded-2xl p-6 text-center shadow-2xl"><h1 class="text-2xl font-black text-purple-400 mb-2">⚔️ 科幻星際猜拳</h1><p class="text-xs text-slate-400 mb-6">選擇你的量子武器出擊！</p><div id="arena" class="py-6 px-4 rounded-xl bg-slate-950 border border-slate-800 mb-6 text-lg font-bold text-cyan-300">等待指令輸入...</div><div class="grid grid-cols-3 gap-3"><button onclick="play(0)" class="py-4 rounded-xl bg-slate-800 hover:bg-cyan-900 border border-cyan-500/50 text-2xl">✌️<div class="text-xs mt-1">光刃</div></button><button onclick="play(1)" class="py-4 rounded-xl bg-slate-800 hover:bg-amber-900 border border-amber-500/50 text-2xl">✊<div class="text-xs mt-1">引力核</div></button><button onclick="play(2)" class="py-4 rounded-xl bg-slate-800 hover:bg-emerald-900 border border-emerald-500/50 text-2xl">✋<div class="text-xs mt-1">量子盾</div></button></div></div><script>const names=['✌️ 等離子光刃','✊ 超新星引力核','✋ 量子防護罩'];function play(p){const e=Math.floor(Math.random()*3);let res='⚖️ 能量抵銷（平手）';if((p===0&&e===2)||(p===1&&e===0)||(p===2&&e===1))res='⚡ 擊破敵陣（玩家勝利）！';else if(p!==e)res='💥 護盾過載（電腦獲勝）！';document.getElementById('arena').innerHTML='你：'+names[p]+'<br>敵：'+names[e]+'<div class="text-amber-300 mt-2 text-base">'+res+'</div>';}<\/script></body></html>`
+            }
+        ];
+
+        /* ================= INITIALIZATION & DRAG-DROP ================= */
+        window.addEventListener('DOMContentLoaded', async () => {
+            initStarfield();
+            setupDragAndDrop();
+
+            try {
+                await initDatabase();
+                let stored = await getAllGamesFromDB();
+                if (stored.length === 0) {
+                    // Populate starter demo games on very first visit
+                    for (const g of STARTER_GAMES) {
+                        await saveGameToDB(g);
+                    }
+                    stored = await getAllGamesFromDB();
+                }
+                gamesList = stored.sort((a, b) => b.createdAt - a.createdAt);
+                renderGamesGrid();
+            } catch (err) {
+                console.error('DB Init Error:', err);
+                gamesList = [...STARTER_GAMES];
+                renderGamesGrid();
+            }
+        });
+
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evtName => {
+                dropZone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(evtName => {
+                dropZone.addEventListener(evtName, () => dropZone.classList.add('drop-zone-active'), false);
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                dropZone.addEventListener(evtName, () => dropZone.classList.remove('drop-zone-active'), false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer.files;
+                if (files && files.length > 0) {
+                    processUploadedFiles(files);
+                }
+            }, false);
+        }
+
+        function triggerFileUpload() {
+            playBeep(600, 0.06);
+            document.getElementById('fileInput').click();
+        }
+
+        function handleFilesSelected(event) {
+            const files = event.target.files;
+            if (files && files.length > 0) {
+                processUploadedFiles(files);
+                event.target.value = '';
+            }
+        }
+
+        function processUploadedFiles(files) {
+            Array.from(files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    const htmlContent = e.target.result;
+                    // Auto-extract <title> from HTML if available
+                    const titleMatch = htmlContent.match(/<title[^>]*>([^<]+)<\/title>/i);
+                    const extractedTitle = titleMatch ? titleMatch[1].trim() : file.name.replace(/\.(html|htm)$/i, '');
+
+                    const newGame = {
+                        id: 'game-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                        title: extractedTitle || '未命名網頁遊戲',
+                        category: '自訂匯入',
+                        icon: '🕹️',
+                        desc: `從本機檔案匯入 (${file.name})，點擊下方啟動按鈕立即遊玩！`,
+                        sourceType: 'code',
+                        code: htmlContent,
+                        createdAt: Date.now()
+                    };
+
+                    await saveGameToDB(newGame);
+                    gamesList.unshift(newGame);
+                    renderGamesGrid();
+                    playBeep(880, 0.15);
+                    showToast(`已成功匯入遊戲：「${newGame.title}」！`);
+                };
+                reader.readAsText(file);
+            });
+        }
+
+        /* ================= RENDER GAMES GRID ================= */
+        function setFilter(cat) {
+            currentFilter = cat;
+            playBeep(520, 0.05);
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-btn px-3.5 py-1.5 rounded-lg bg-cyan-600 text-white font-bold text-xs shadow-[0_0_12px_rgba(8,145,178,0.5)] transition';
+                } else {
+                    btn.className = 'cat-btn px-3.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition';
+                }
+            });
+            renderGamesGrid();
+        }
+
+        function renderGamesGrid() {
+            const grid = document.getElementById('gamesGrid');
+            const query = document.getElementById('searchInput').value.trim().toLowerCase();
+            document.getElementById('totalGamesCount').textContent = gamesList.length;
+
+            const filtered = gamesList.filter(g => {
+                const matchCat = currentFilter === 'ALL' || g.category === currentFilter;
+                const matchQuery = !query || g.title.toLowerCase().includes(query) || (g.desc && g.desc.toLowerCase().includes(query));
+                return matchCat && matchQuery;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full cyber-glass rounded-2xl p-10 text-center">
+                        <div class="text-4xl mb-3">🌌</div>
+                        <h3 class="text-base font-bold text-cyan-300 mb-1">目前找不到符合條件的遊戲模組</h3>
+                        <p class="text-xs text-slate-400 mb-4">你可以點擊上方「丟入新遊戲」，直接貼上程式碼或拖曳 HTML 檔案進來！</p>
+                        <button onclick="openImportModal('code')" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs">
+                            立即新增遊戲
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = '';
+            filtered.forEach(game => {
+                const card = document.createElement('div');
+                card.className = 'game-card rounded-2xl p-5 flex flex-col justify-between';
+                card.onmouseenter = () => playBeep(750, 0.02);
+
+                const badgeColor = game.sourceType === 'url'
+                    ? 'bg-amber-950/80 text-amber-300 border-amber-500/40'
+                    : 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40';
+                const sourceLabel = game.sourceType === 'url' ? 'URL 連線' : 'HTML 封裝';
+
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start gap-2 mb-3">
+                            <div class="w-12 h-12 rounded-xl bg-slate-900 border border-cyan-500/40 flex items-center justify-center text-2xl shadow-inner shrink-0">
+                                ${escapeHTML(game.icon || '🎮')}
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[10px] px-2 py-0.5 rounded-md border ${badgeColor} font-bold">${sourceLabel}</span>
+                                <span class="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-600 text-slate-300 font-bold">${escapeHTML(game.category)}</span>
+                            </div>
+                        </div>
+                        <h3 class="text-base font-bold text-white mb-1.5 line-clamp-1" title="${escapeHTML(game.title)}">
+                            ${escapeHTML(game.title)}
+                        </h3>
+                        <p class="text-xs text-slate-400 leading-relaxed line-clamp-2 min-h-[2.5rem]">
+                            ${escapeHTML(game.desc || '自訂星際遊戲模組，準備就緒隨時可啟動執行。')}
+                        </p>
+                    </div>
+
+                    <div class="mt-4 pt-3 border-t border-slate-700/70 flex items-center justify-between gap-2">
+                        <button onclick="launchGame('${game.id}')" class="flex-grow py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-orbitron font-black text-xs tracking-wider shadow-[0_0_15px_rgba(34,211,238,0.35)] transition transform active:scale-95 flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-play"></i> 啟動遊戲
+                        </button>
+                        <button onclick="downloadGameById('${game.id}')" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-emerald-300 flex items-center justify-center transition" title="下載 .html 備份">
+                            <i class="fa-solid fa-download text-xs"></i>
+                        </button>
+                        <button onclick="removeGame('${game.id}')" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-rose-950 border border-slate-600 hover:border-rose-500 text-rose-400 flex items-center justify-center transition" title="移除此遊戲">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        /* ================= IMPORT MODAL ACTIONS ================= */
+        function openImportModal(mode = 'code') {
+            playBeep(640, 0.08);
+            switchImportMode(mode);
+            document.getElementById('importModal').classList.remove('hidden');
+        }
+
+        function closeImportModal() {
+            document.getElementById('importModal').classList.add('hidden');
+        }
+
+        function switchImportMode(mode) {
+            currentImportMode = mode;
+            const tabCode = document.getElementById('tabModeCode');
+            const tabUrl = document.getElementById('tabModeUrl');
+            const panelCode = document.getElementById('panelCodeInput');
+            const panelUrl = document.getElementById('panelUrlInput');
+
+            if (mode === 'code') {
+                tabCode.className = 'flex-1 py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs transition';
+                tabUrl.className = 'flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold text-xs transition';
+                panelCode.classList.remove('hidden');
+                panelUrl.classList.add('hidden');
+            } else {
+                tabUrl.className = 'flex-1 py-2 rounded-xl bg-amber-600 text-white font-bold text-xs transition';
+                tabCode.className = 'flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold text-xs transition';
+                panelUrl.classList.remove('hidden');
+                panelCode.classList.add('hidden');
+            }
+        }
+
+        async function saveImportedGame() {
+            const titleInput = document.getElementById('inpGameTitle').value.trim();
+            const category = document.getElementById('inpGameCategory').value;
+            const icon = document.getElementById('inpGameIcon').value.trim() || '🎮';
+            const desc = document.getElementById('inpGameDesc').value.trim();
+
+            if (currentImportMode === 'code') {
+                const rawCode = document.getElementById('inpGameCode').value.trim();
+                if (!rawCode) {
+                    showToast('請先貼上完整的 HTML 程式碼！', true);
+                    return;
+                }
+                const titleMatch = rawCode.match(/<title[^>]*>([^<]+)<\/title>/i);
+                const finalTitle = titleInput || (titleMatch ? titleMatch[1].trim() : '自訂科幻遊戲');
+
+                const newGame = {
+                    id: 'game-' + Date.now(),
+                    title: finalTitle,
+                    category,
+                    icon,
+                    desc: desc || '透過 HTML 原始碼封裝的自訂遊戲模組。',
+                    sourceType: 'code',
+                    code: rawCode,
+                    createdAt: Date.now()
+                };
+
+                await saveGameToDB(newGame);
+                gamesList.unshift(newGame);
+                renderGamesGrid();
+                closeImportModal();
+                resetImportForm();
+                playBeep(920, 0.16);
+                showToast(`已成功封裝「${finalTitle}」至大廳！`);
+            } else {
+                const rawUrl = document.getElementById('inpGameUrl').value.trim();
+                if (!rawUrl || !rawUrl.startsWith('http')) {
+                    showToast('請輸入有效的 http:// 或 https:// 網址！', true);
+                    return;
+                }
+                const finalTitle = titleInput || '外部連線網頁遊戲';
+                const newGame = {
+                    id: 'game-' + Date.now(),
+                    title: finalTitle,
+                    category,
+                    icon,
+                    desc: desc || `外部網址嵌入模組 (${rawUrl})`,
+                    sourceType: 'url',
+                    url: rawUrl,
+                    createdAt: Date.now()
+                };
+
+                await saveGameToDB(newGame);
+                gamesList.unshift(newGame);
+                renderGamesGrid();
+                closeImportModal();
+                resetImportForm();
+                playBeep(920, 0.16);
+                showToast(`已成功加入網址遊戲「${finalTitle}」！`);
+            }
+        }
+
+        function resetImportForm() {
+            document.getElementById('inpGameTitle').value = '';
+            document.getElementById('inpGameDesc').value = '';
+            document.getElementById('inpGameCode').value = '';
+            document.getElementById('inpGameUrl').value = '';
+            document.getElementById('inpGameIcon').value = '🎮';
+        }
+
+        async function removeGame(id) {
+            const target = gamesList.find(g => g.id === id);
+            if (!target) return;
+            await deleteGameFromDB(id);
+            gamesList = gamesList.filter(g => g.id !== id);
+            renderGamesGrid();
+            playBeep(320, 0.12);
+            showToast(`已從收藏庫移除「${target.title}」`);
+        }
+
+        /* ================= SANDBOX GAME PLAYER ================= */
+        function launchGame(id) {
+            const game = gamesList.find(g => g.id === id);
+            if (!game) return;
+
+            activePlayingGame = game;
+            playBeep(880, 0.18);
+
+            document.getElementById('playerGameIcon').textContent = game.icon || '🎮';
+            document.getElementById('playerGameTitle').textContent = game.title;
+            document.getElementById('playerGameCat').textContent = `${game.category} · SANDBOX EXECUTION`;
+
+            const iframe = document.getElementById('gameSandboxFrame');
+            const exportBtn = document.getElementById('btnExportActive');
+
+            if (game.sourceType === 'url') {
+                iframe.removeAttribute('srcdoc');
+                iframe.src = game.url;
+                exportBtn.classList.add('hidden');
+            } else {
+                iframe.removeAttribute('src');
+                iframe.srcdoc = game.code;
+                exportBtn.classList.remove('hidden');
+            }
+
+            document.getElementById('playerOverlay').classList.remove('hidden');
+        }
+
+        function reloadActiveGame() {
+            if (!activePlayingGame) return;
+            playBeep(660, 0.1);
+            launchGame(activePlayingGame.id);
+        }
+
+        function closePlayer() {
+            playBeep(420, 0.1);
+            const iframe = document.getElementById('gameSandboxFrame');
+            iframe.srcdoc = '';
+            iframe.src = 'about:blank';
+            activePlayingGame = null;
+            document.getElementById('playerOverlay').classList.add('hidden');
+            if (document.fullscreenElement) {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        function toggleBrowserFullscreen() {
+            const overlay = document.getElementById('playerOverlay');
+            if (!document.fullscreenElement) {
+                overlay.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        function exportActiveGameHTML() {
+            if (!activePlayingGame || activePlayingGame.sourceType !== 'code') return;
+            downloadHTMLContent(activePlayingGame.title, activePlayingGame.code);
+        }
+
+        function downloadGameById(id) {
+            const game = gamesList.find(g => g.id === id);
+            if (!game) return;
+            if (game.sourceType === 'url') {
+                window.open(game.url, '_blank');
+                return;
+            }
+            downloadHTMLContent(game.title, game.code);
+        }
+
+        function downloadHTMLContent(title, code) {
+            const blob = new Blob([code], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = title.replace(/[\\/:*?"<>|]/g, '_') + '.html';
+            a.href = url;
+            a.download = safeName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`已匯出檔案：${safeName}`);
+        }
+
+        /* ================= UI HELPERS & AUDIO ================= */
+        let toastTimer = null;
+        function showToast(msg, isError = false) {
+            const box = document.getElementById('toastBox');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMsg').textContent = msg;
+            icon.className = isError ? 'fa-solid fa-triangle-exclamation text-rose-400 text-lg' : 'fa-solid fa-circle-check text-cyan-400 text-lg';
+
+            box.classList.remove('translate-y-24', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('translate-y-24', 'opacity-0');
+            }, 3200);
+        }
+
+        function escapeHTML(str) {
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        let audioCtx = null, muted = false;
+        function toggleMute() {
+            muted = !muted;
+            document.getElementById('muteIcon').className = muted ? 'fa-solid fa-volume-xmark text-rose-400' : 'fa-solid fa-volume-high';
+        }
+
+        function playBeep(freq, dur) {
+            if (muted) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const t = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(0.04, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(t);
+                osc.stop(t + dur);
+            } catch (e) {}
+        }
+
+        function initStarfield() {
+            const canvas = document.getElementById('bgCanvas');
+            const ctx = canvas.getContext('2d');
+            let w, h;
+            function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+            window.addEventListener('resize', resize);
+            resize();
+
+            const particles = Array.from({ length: 55 }, () => ({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                r: Math.random() * 1.8 + 0.5,
+                speed: Math.random() * 0.6 + 0.2,
+                color: Math.random() > 0.5 ? '#22d3ee' : '#a855f7'
+            }));
+
+            function animate() {
+                ctx.clearRect(0, 0, w, h);
+                particles.forEach(p => {
+                    p.y += p.speed;
+                    if (p.y > h) { p.y = 0; p.x = Math.random() * w; }
+                    ctx.fillStyle = p.color;
+                    ctx.globalAlpha = 0.35;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                requestAnimationFrame(animate);
+            }
+            animate();
+        }
+    </script>
+</body>
+</html>
