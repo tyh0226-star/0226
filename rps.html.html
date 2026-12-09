@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大富翁骰子對決：星際大亨</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #020617; /* slate-950 */
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+
+        .cyber-glass {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        /* --- Monopoly Board Grid --- */
+        #board-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            max-width: 500px;
+            margin: 0 auto;
+            background: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="none" stroke="rgba(56,189,248,0.1)" stroke-width="1"/></svg>') repeat;
+        }
+        .board-space {
+            position: absolute;
+            width: 16.66%;
+            height: 16.66%;
+            border: 1px solid rgba(14, 165, 233, 0.4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            text-align: center;
+            transition: background 0.3s;
+            background: rgba(15, 23, 42, 0.9);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        }
+        .space-start { border-color: #f59e0b; box-shadow: inset 0 0 15px rgba(245,158,11,0.5); color: #f59e0b; }
+        .space-chance { border-color: #ec4899; box-shadow: inset 0 0 15px rgba(236,72,153,0.3); color: #ec4899; }
+        .space-fate { border-color: #a855f7; box-shadow: inset 0 0 15px rgba(168,85,247,0.3); color: #a855f7; }
+        .space-wish { border-color: #10b981; box-shadow: inset 0 0 15px rgba(16,185,129,0.3); color: #10b981; }
+
+        .token {
+            position: absolute;
+            width: 8%;
+            height: 8%;
+            border-radius: 50%;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            box-shadow: 0 0 15px currentColor;
+        }
+        #token-player { background: #06b6d4; color: #06b6d4; border: 2px solid #fff; }
+        #token-enemy { background: #ef4444; color: #ef4444; border: 2px solid #fff; }
+
+        /* --- Dice Styles --- */
+        .dice-container {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+        .die {
+            width: 50px;
+            height: 50px;
+            background: #1e293b;
+            border: 2px solid;
+            border-radius: 10px;
+            display: grid;
+            grid-template-areas:
+                "a . c"
+                "d e f"
+                "g . i";
+            padding: 4px;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.8), 0 0 10px currentColor;
+        }
+        .die-player { border-color: #06b6d4; color: #06b6d4; }
+        .die-enemy { border-color: #ef4444; color: #ef4444; }
+        
+        .dot {
+            width: 8px; height: 8px; border-radius: 50%; background: currentColor; justify-self: center; align-self: center; display: none;
+        }
+        
+        /* Dice dot positions */
+        .die[data-val="1"] .dot-e { display: block; }
+        .die[data-val="2"] .dot-a, .die[data-val="2"] .dot-i { display: block; }
+        .die[data-val="3"] .dot-a, .die[data-val="3"] .dot-e, .die[data-val="3"] .dot-i { display: block; }
+        .die[data-val="4"] .dot-a, .die[data-val="4"] .dot-c, .die[data-val="4"] .dot-g, .die[data-val="4"] .dot-i { display: block; }
+        .die[data-val="5"] .dot-a, .die[data-val="5"] .dot-c, .die[data-val="5"] .dot-e, .die[data-val="5"] .dot-g, .die[data-val="5"] .dot-i { display: block; }
+        .die[data-val="6"] .dot-a, .die[data-val="6"] .dot-c, .die[data-val="6"] .dot-d, .die[data-val="6"] .dot-f, .die[data-val="6"] .dot-g, .die[data-val="6"] .dot-i { display: block; }
+
+        @keyframes rollAnim {
+            0% { transform: rotate(0deg) scale(1); }
+            25% { transform: rotate(45deg) scale(1.2); }
+            50% { transform: rotate(90deg) scale(0.8); }
+            75% { transform: rotate(135deg) scale(1.1); }
+            100% { transform: rotate(180deg) scale(1); }
+        }
+        .rolling { animation: rollAnim 0.4s ease-in-out; }
+        
+        @keyframes doubleGlow {
+            0%, 100% { box-shadow: 0 0 10px currentColor, inset 0 0 15px rgba(255,255,255,0.2); }
+            50% { box-shadow: 0 0 30px currentColor, inset 0 0 30px rgba(255,255,255,0.6); transform: scale(1.05); }
+        }
+        .is-double { animation: doubleGlow 1s infinite; border-color: #fbbf24; color: #fbbf24; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+        ::-webkit-scrollbar-thumb { background: #0ea5e9; border-radius: 4px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col relative selection:bg-cyan-500 selection:text-slate-950 pb-10">
+
+    <canvas id="vfxCanvas" class="fixed inset-0 pointer-events-none z-0 opacity-40"></canvas>
+
+    <!-- Header -->
+    <header class="relative z-10 w-full px-4 py-3 border-b border-cyan-500/30 bg-slate-950/80 backdrop-blur-md flex flex-wrap justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-gradient-to-tr from-cyan-600 to-blue-900 flex items-center justify-center text-xl shadow-[0_0_15px_rgba(8,145,178,0.5)] border border-cyan-400">
+                🎲
+            </div>
+            <div>
+                <h1 class="text-lg md:text-xl font-bold font-orbitron bg-gradient-to-r from-cyan-400 to-indigo-400 bg-clip-text text-transparent">
+                    大富翁骰子對決：星際大亨
+                </h1>
+                <div class="text-[10px] text-gray-400 font-bold">率先完成 2 圈者獲得最終勝利！</div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="toggleSkillsModal()" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-yellow-300 text-xs font-bold transition">
+                <i class="fa-solid fa-star"></i> 裝備技能 (<span id="activeSkillBtnLabel">無</span>)
+            </button>
+            <button onclick="toggleMute()" class="w-8 h-8 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-gray-300">
+                <i id="muteIcon" class="fa-solid fa-volume-high"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="relative z-10 w-full max-w-6xl mx-auto p-4 flex-grow flex flex-col lg:flex-row gap-6 mt-4">
+        
+        <!-- Left: Monopoly Board -->
+        <section class="w-full lg:w-1/2 flex flex-col items-center">
+            <div class="cyber-glass p-4 rounded-2xl w-full">
+                <div class="flex justify-between items-center mb-4 px-2">
+                    <div class="text-cyan-400 font-orbitron font-bold">
+                        <i class="fa-solid fa-user-astronaut"></i> 玩家圈數: <span id="pLaps" class="text-white text-xl">0</span> / 2
+                    </div>
+                    <div class="text-red-400 font-orbitron font-bold">
+                        <i class="fa-solid fa-robot"></i> 電腦圈數: <span id="eLaps" class="text-white text-xl">0</span> / 2
+                    </div>
+                </div>
+                
+                <div id="board-container">
+                    <!-- Tokens -->
+                    <div id="token-player" class="token">👨‍🚀</div>
+                    <div id="token-enemy" class="token">👾</div>
+                    <!-- Spaces injected via JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Right: Dice Duel Arena -->
+        <section class="w-full lg:w-1/2 flex flex-col">
+            <div class="cyber-glass p-6 rounded-2xl flex-grow flex flex-col relative border-cyan-500/50">
+                
+                <div class="text-center mb-4">
+                    <h2 class="text-2xl font-orbitron font-bold text-cyan-300 tracking-wider">DICE DUEL</h2>
+                    <p class="text-xs text-gray-400">雙方各擲兩骰。豹子必勝，否則比大小。先獲 3 勝者移動！</p>
+                </div>
+
+                <!-- Scoreboard -->
+                <div class="flex justify-between items-center mb-8 px-4 bg-slate-900/50 rounded-xl p-3 border border-slate-700">
+                    <div class="text-center">
+                        <div class="text-cyan-400 text-sm font-bold">玩家勝場</div>
+                        <div class="text-3xl font-black text-cyan-300" id="pDuelWins">0</div>
+                    </div>
+                    <div class="text-center text-gray-500 font-bold text-xs">
+                        TARGET: 3
+                    </div>
+                    <div class="text-center">
+                        <div class="text-red-400 text-sm font-bold">敵方勝場</div>
+                        <div class="text-3xl font-black text-red-300" id="eDuelWins">0</div>
+                    </div>
+                </div>
+
+                <!-- Play Area -->
+                <div class="flex flex-col items-center justify-center flex-grow gap-8">
+                    
+                    <!-- Enemy Dice -->
+                    <div class="text-center">
+                        <div class="text-xs text-red-400 mb-2 font-bold">電腦魔王</div>
+                        <div class="dice-container" id="enemy-dice">
+                            <!-- Dice generated in JS -->
+                        </div>
+                        <div class="mt-2 text-red-300 font-bold text-sm h-5" id="enemy-sum-display"></div>
+                    </div>
+
+                    <div class="text-3xl font-orbitron font-black text-slate-600">VS</div>
+
+                    <!-- Player Dice -->
+                    <div class="text-center">
+                        <div class="text-xs text-cyan-400 mb-2 font-bold">玩家 (你)</div>
+                        <div class="dice-container" id="player-dice">
+                            <!-- Dice generated in JS -->
+                        </div>
+                        <div class="mt-2 text-cyan-300 font-bold text-sm h-5" id="player-sum-display"></div>
+                    </div>
+
+                </div>
+
+                <!-- Controls -->
+                <div class="mt-8 text-center">
+                    <button id="btn-roll" onclick="startRound()" class="w-full max-w-xs py-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-orbitron font-bold text-xl rounded-xl shadow-[0_0_20px_rgba(8,145,178,0.4)] transition transform hover:scale-105 active:scale-95">
+                        <i class="fa-solid fa-dice"></i> 擲骰對決 (ROLL)
+                    </button>
+                </div>
+                
+                <!-- Battle Log -->
+                <div id="logArea" class="mt-6 h-24 overflow-y-auto bg-slate-900/80 rounded-lg p-2 text-[11px] text-gray-400 border border-slate-800 font-mono">
+                    <div>> 系統初始化完畢。請點擊「擲骰對決」開始戰鬥。</div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Skills Modal -->
+    <div id="skillsModal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur flex items-center justify-center hidden p-4">
+        <div class="cyber-glass border border-yellow-500/50 p-6 rounded-2xl w-full max-w-3xl h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4 border-b border-yellow-500/30 pb-2">
+                <h2 class="text-xl font-orbitron font-bold text-yellow-400"><i class="fa-solid fa-microchip"></i> 幸運骰子技能 (裝備 1 項)</h2>
+                <button onclick="toggleSkillsModal()" class="text-gray-400 hover:text-white text-xl"><i class="fa-solid fa-times"></i></button>
+            </div>
+            
+            <div class="flex-grow overflow-y-auto pr-2 grid grid-cols-1 md:grid-cols-2 gap-3" id="skillsContainer">
+                <!-- Skills generated in JS -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ================= BOARD CONFIGURATION ================= */
+        // 6x6 grid perimeter = 20 spaces
+        const BOARD_SIZE = 20;
+        const GRID_DIM = 6;
+        
+        // Map space types
+        const SPACE_TYPES = [
+            { type: 'start', name: '起點', icon: '🏁' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'chance', name: '機會', icon: '❓' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'fate', name: '命運', icon: '💀' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'wish', name: '許願池', icon: '⛲' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'chance', name: '機會', icon: '❓' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'fate', name: '命運', icon: '💀' },
+            { type: 'wish', name: '許願池', icon: '⛲' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'chance', name: '機會', icon: '❓' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'fate', name: '命運', icon: '💀' },
+            { type: 'blank', name: '空地', icon: '🌌' },
+            { type: 'wish', name: '許願池', icon: '⛲' },
+            { type: 'blank', name: '空地', icon: '🌌' }
+        ];
+
+        /* ================= SKILLS CONFIGURATION ================= */
+        const SKILLS = [
+            { id: 0, name: "穩定發生器", desc: "點數總和固定 +1", icon: "⚙️" },
+            { id: 1, name: "強化組件", desc: "點數總和固定 +2", icon: "🔋" },
+            { id: 2, name: "干擾波", desc: "敵方點數總和固定 -1", icon: "📡" },
+            { id: 3, name: "駭客模組", desc: "敵方點數總和固定 -2", icon: "💻" },
+            { id: 4, name: "幸運晶片", desc: "每次擲骰有 15% 機率強制變為豹子", icon: "🍀" },
+            { id: 5, name: "奇數增幅", desc: "若你的原始總和為奇數，額外 +2", icon: "📈" },
+            { id: 6, name: "偶數護盾", desc: "若敵方原始總和為偶數，敵方 -2", icon: "🛡️" },
+            { id: 7, name: "修正協議", desc: "自動將自己擲出的 1 點修正為 6 點", icon: "🔧" },
+            { id: 8, name: "病毒植入", desc: "自動將敵方擲出的 6 點腐化為 1 點", icon: "🦠" },
+            { id: 9, name: "空間跳躍", desc: "對決勝利進行移動時，額外前進 1 步", icon: "🚀" },
+            { id: 10, name: "命運迴避", desc: "免疫「命運」格子的後退懲罰", icon: "👁️" },
+            { id: 11, name: "豹子衝刺", desc: "以豹子獲勝對決時，移動步數額外 +2", icon: "🐆" },
+            { id: 12, name: "逆轉矩陣", desc: "對決單回合敗北時，有 20% 機率判定無效", icon: "⏳" },
+            { id: 13, name: "極限運算", desc: "點數總和 +3，但你永遠無法擲出豹子", icon: "🧮" },
+            { id: 14, name: "雙胞胎殺手", desc: "敵方無法擲出豹子 (強制轉為普通點數)", icon: "⚔️" },
+            { id: 15, name: "起點充能", desc: "每次經過起點，立即自動前進 1 步", icon: "⚡" },
+            { id: 16, name: "雙六奇蹟", desc: "擲出 雙6(豹子) 時，直接贏下整場對決", icon: "🎲" },
+            { id: 17, name: "數值交換", desc: "結算前，將你最小的骰子與敵方最大的互換", icon: "🔄" },
+            { id: 18, name: "願望加倍", desc: "許願池格子的觸發效果加倍", icon: "✨" },
+            { id: 19, name: "推進引擎", desc: "任何情況下的地圖移動，固定額外 +1 步", icon: "🔥" }
+        ];
+
+        /* ================= GAME STATE ================= */
+        let state = {
+            pPos: 0, pLaps: 0, pDuelWins: 0,
+            ePos: 0, eLaps: 0, eDuelWins: 0,
+            activeSkill: null,
+            isAnimating: false,
+            winTarget: 2 // Laps to win game
+        };
+
+        /* ================= INIT & RENDER ================= */
+        window.addEventListener('DOMContentLoaded', () => {
+            initBoard();
+            renderSkills();
+            runVFX();
+        });
+
+        function initBoard() {
+            const container = document.getElementById('board-container');
+            
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                let cell = document.createElement('div');
+                cell.className = `board-space space-${SPACE_TYPES[i].type}`;
+                
+                // Calculate position for a 6x6 perimeter grid
+                let x = 0, y = 0;
+                let maxIdx = GRID_DIM - 1; // 5
+                
+                if (i < 6) { x = i; y = 0; } // Top row
+                else if (i < 10) { x = maxIdx; y = i - 5; } // Right col
+                else if (i < 16) { x = maxIdx - (i - 9); y = maxIdx; } // Bottom row
+                else { x = 0; y = maxIdx - (i - 15); } // Left col
+
+                cell.style.left = `${(x / GRID_DIM) * 100}%`;
+                cell.style.top = `${(y / GRID_DIM) * 100}%`;
+                cell.innerHTML = `<div class="text-xl">${SPACE_TYPES[i].icon}</div><div>${SPACE_TYPES[i].name}</div>`;
+                container.appendChild(cell);
+            }
+            updateTokenPositions();
+            renderDice('player', 1, 1);
+            renderDice('enemy', 1, 1);
+        }
+
+        function getCoordsForSpace(spaceIdx) {
+            let x = 0, y = 0;
+            let maxIdx = GRID_DIM - 1;
+            if (spaceIdx < 6) { x = spaceIdx; y = 0; }
+            else if (spaceIdx < 10) { x = maxIdx; y = spaceIdx - 5; }
+            else if (spaceIdx < 16) { x = maxIdx - (spaceIdx - 9); y = maxIdx; }
+            else { x = 0; y = maxIdx - (spaceIdx - 15); }
+            
+            // Return % for center of cell
+            return {
+                left: (x / GRID_DIM) * 100 + (100/GRID_DIM)/2,
+                top: (y / GRID_DIM) * 100 + (100/GRID_DIM)/2
+            };
+        }
+
+        function updateTokenPositions() {
+            let pCoords = getCoordsForSpace(state.pPos);
+            let eCoords = getCoordsForSpace(state.ePos);
+            
+            let pT = document.getElementById('token-player');
+            let eT = document.getElementById('token-enemy');
+            
+            // Offset slightly so they don't overlap perfectly
+            pT.style.left = `calc(${pCoords.left}% - 10px)`;
+            pT.style.top = `calc(${pCoords.top}% - 10px)`;
+            
+            eT.style.left = `calc(${eCoords.left}% + 5px)`;
+            eT.style.top = `calc(${eCoords.top}% + 5px)`;
+
+            document.getElementById('pLaps').textContent = state.pLaps;
+            document.getElementById('eLaps').textContent = state.eLaps;
+        }
+
+        /* ================= DICE LOGIC ================= */
+        function createDieElement(val, type) {
+            return `
+                <div class="die die-${type}" data-val="${val}">
+                    <div class="dot dot-a"></div><div class="dot dot-c"></div>
+                    <div class="dot dot-d"></div><div class="dot dot-e"></div><div class="dot dot-f"></div>
+                    <div class="dot dot-g"></div><div class="dot dot-i"></div>
+                </div>
+            `;
+        }
+
+        function renderDice(who, d1, d2) {
+            let container = document.getElementById(`${who}-dice`);
+            container.innerHTML = createDieElement(d1, who) + createDieElement(d2, who);
+        }
+
+        async function startRound() {
+            if (state.isAnimating) return;
+            state.isAnimating = true;
+
+            playSound('roll');
+            
+            // Add rolling animation class
+            document.querySelectorAll('.die').forEach(d => d.classList.add('rolling'));
+            
+            // Simulate rolling delay
+            await new Promise(r => setTimeout(r, 400));
+            document.querySelectorAll('.die').forEach(d => d.classList.remove('rolling'));
+
+            // Base Rolls
+            let pR = [Math.floor(Math.random()*6)+1, Math.floor(Math.random()*6)+1];
+            let eR = [Math.floor(Math.random()*6)+1, Math.floor(Math.random()*6)+1];
+
+            // 1. Pre-Roll Skill Modifications
+            if (state.activeSkill === 7) { // 修正協議
+                if (pR[0] === 1) pR[0] = 6;
+                if (pR[1] === 1) pR[1] = 6;
+            }
+            if (state.activeSkill === 8) { // 病毒植入
+                if (eR[0] === 6) eR[0] = 1;
+                if (eR[1] === 6) eR[1] = 1;
+            }
+            if (state.activeSkill === 4 && Math.random() < 0.15) { // 幸運晶片
+                pR[1] = pR[0];
+            }
+            if (state.activeSkill === 13) { // 極限運算 (no doubles for player)
+                if (pR[0] === pR[1]) pR[1] = (pR[1] % 6) + 1;
+            }
+            if (state.activeSkill === 14) { // 雙胞胎殺手 (no doubles for enemy)
+                if (eR[0] === eR[1]) eR[1] = (eR[1] % 6) + 1;
+            }
+            if (state.activeSkill === 17) { // 數值交換
+                let pMinIdx = pR[0] < pR[1] ? 0 : 1;
+                let eMaxIdx = eR[0] > eR[1] ? 0 : 1;
+                let temp = pR[pMinIdx];
+                pR[pMinIdx] = eR[eMaxIdx];
+                eR[eMaxIdx] = temp;
+            }
+
+            renderDice('player', pR[0], pR[1]);
+            renderDice('enemy', eR[0], eR[1]);
+
+            // Base Sums
+            let pSum = pR[0] + pR[1];
+            let eSum = eR[0] + eR[1];
+            
+            // 2. Post-Roll Sum Modifications
+            if (state.activeSkill === 0) pSum += 1;
+            if (state.activeSkill === 1) pSum += 2;
+            if (state.activeSkill === 2) eSum = Math.max(2, eSum - 1);
+            if (state.activeSkill === 3) eSum = Math.max(2, eSum - 2);
+            if (state.activeSkill === 5 && pSum % 2 !== 0) pSum += 2;
+            if (state.activeSkill === 6 && eSum % 2 === 0) eSum = Math.max(2, eSum - 2);
+            if (state.activeSkill === 13) pSum += 3;
+
+            // Determine Doubles
+            let pDouble = pR[0] === pR[1];
+            let eDouble = eR[0] === eR[1];
+
+            // UI Display
+            let pDisp = document.getElementById('player-sum-display');
+            let eDisp = document.getElementById('enemy-sum-display');
+            pDisp.innerHTML = pDouble ? `<span class="text-yellow-400">豹子! (${pSum})</span>` : `總和: ${pSum}`;
+            eDisp.innerHTML = eDouble ? `<span class="text-yellow-400">豹子! (${eSum})</span>` : `總和: ${eSum}`;
+            
+            if(pDouble) document.querySelectorAll('#player-dice .die').forEach(d => d.classList.add('is-double'));
+            if(eDouble) document.querySelectorAll('#enemy-dice .die').forEach(d => d.classList.add('is-double'));
+
+            // 3. Evaluation Rule
+            let winner = 'draw';
+            if (pDouble && !eDouble) winner = 'player';
+            else if (!pDouble && eDouble) winner = 'enemy';
+            else {
+                // Both double or both non-double
+                if (pSum > eSum) winner = 'player';
+                else if (eSum > pSum) winner = 'enemy';
+            }
+
+            // Skill 12: Reverse Matrix (Loss negation)
+            if (winner === 'enemy' && state.activeSkill === 12 && Math.random() < 0.20) {
+                logMsg("✨ 逆轉矩陣發動！無效化敵方本次勝利！");
+                winner = 'draw';
+                playSound('event');
+            }
+            // Skill 16: Instant Win
+            if (pDouble && pSum === 12 && state.activeSkill === 16) {
+                logMsg("🌟 雙六奇蹟發動！直接贏下對決！");
+                state.pDuelWins = 3;
+                winner = 'skip';
+            }
+
+            if (winner === 'player') {
+                state.pDuelWins++;
+                logMsg(`勝！你的點數壓制了敵方。(目前 ${state.pDuelWins} 勝)`);
+                playSound('win');
+            } else if (winner === 'enemy') {
+                state.eDuelWins++;
+                logMsg(`敗！敵方擊破了你的防線。(目前 ${state.eDuelWins} 勝)`);
+                playSound('lose');
+            } else if (winner === 'draw') {
+                logMsg(`平局！雙方勢均力敵。`);
+                playSound('step');
+            }
+
+            updateDuelUI();
+
+            // Check Duel Phase Win
+            if (state.pDuelWins >= 3) {
+                await new Promise(r => setTimeout(r, 1000));
+                let steps = pSum;
+                if (state.activeSkill === 9) steps += 1;
+                if (state.activeSkill === 11 && pDouble) steps += 2;
+                if (state.activeSkill === 19) steps += 1;
+                
+                logMsg(`🏆 你贏得了對決！準備前進 ${steps} 步...`);
+                playSound('victory');
+                resetDuel();
+                await moveTokenAnim('player', steps);
+            } else if (state.eDuelWins >= 3) {
+                await new Promise(r => setTimeout(r, 1000));
+                logMsg(`💀 敵方贏得了對決！敵方前進 ${eSum} 步...`);
+                playSound('lose'); // Deeper sound maybe
+                resetDuel();
+                await moveTokenAnim('enemy', eSum);
+            } else {
+                state.isAnimating = false;
+            }
+        }
+
+        function resetDuel() {
+            state.pDuelWins = 0;
+            state.eDuelWins = 0;
+            updateDuelUI();
+            document.querySelectorAll('.die').forEach(d => d.classList.remove('is-double'));
+            document.getElementById('player-sum-display').innerHTML = '';
+            document.getElementById('enemy-sum-display').innerHTML = '';
+        }
+
+        function updateDuelUI() {
+            document.getElementById('pDuelWins').textContent = state.pDuelWins;
+            document.getElementById('eDuelWins').textContent = state.eDuelWins;
+        }
+
+        /* ================= BOARD MOVEMENT & EVENTS ================= */
+        async function moveTokenAnim(who, steps) {
+            let posKey = who === 'player' ? 'pPos' : 'ePos';
+            let lapKey = who === 'player' ? 'pLaps' : 'eLaps';
+            
+            for (let i = 0; i < steps; i++) {
+                state[posKey]++;
+                if (state[posKey] >= BOARD_SIZE) {
+                    state[posKey] = 0;
+                    state[lapKey]++;
+                    logMsg(`🏁 ${who === 'player' ? '你' : '敵方'} 完成了一圈！`);
+                    playSound('victory');
+                    
+                    if (who === 'player' && state.activeSkill === 15) { // 起點充能
+                        logMsg("⚡ 起點充能發動！額外前進 1 步！");
+                        steps++;
+                    }
+                }
+                updateTokenPositions();
+                playSound('step');
+                await new Promise(r => setTimeout(r, 300)); // Animation step delay
+            }
+
+            // Check Win Condition
+            if (state[lapKey] >= state.winTarget) {
+                let w = who === 'player' ? '玩家' : '電腦魔王';
+                alert(`🎉 遊戲結束！【${w}】率先完成 ${state.winTarget} 圈，贏得星際大亨總冠軍！`);
+                location.reload();
+                return;
+            }
+
+            // Trigger Space Event
+            await triggerSpaceEvent(who, state[posKey]);
+            state.isAnimating = false;
+        }
+
+        async function triggerSpaceEvent(who, spaceIdx) {
+            let type = SPACE_TYPES[spaceIdx].type;
+            let mult = (who === 'player' && state.activeSkill === 18) ? 2 : 1; // 願望加倍
+
+            if (type === 'chance') {
+                let steps = Math.floor(Math.random() * 3) + 1;
+                logMsg(`❓ 機會卡：${who === 'player'?'你':'敵方'} 觸發推進氣流，前進 ${steps} 步！`);
+                playSound('event');
+                await new Promise(r => setTimeout(r, 800));
+                await moveTokenAnim(who, steps);
+            } 
+            else if (type === 'fate') {
+                if (who === 'player' && state.activeSkill === 10) {
+                    logMsg(`👁️ 命運卡：命運迴避發動！免疫後退懲罰。`);
+                } else {
+                    let steps = Math.floor(Math.random() * 3) + 1;
+                    logMsg(`💀 命運卡：${who === 'player'?'你':'敵方'} 遭遇量子風暴，後退 ${steps} 步！`);
+                    playSound('lose');
+                    await new Promise(r => setTimeout(r, 800));
+                    
+                    let posKey = who === 'player' ? 'pPos' : 'ePos';
+                    for (let i = 0; i < steps; i++) {
+                        state[posKey]--;
+                        if (state[posKey] < 0) state[posKey] = BOARD_SIZE - 1; // Doesn't reverse laps for simplicity
+                        updateTokenPositions();
+                        playSound('step');
+                        await new Promise(r => setTimeout(r, 300));
+                    }
+                }
+            }
+            else if (type === 'wish') {
+                if (who === 'player') {
+                    let gain = 1 * mult;
+                    logMsg(`⛲ 許願池：獲得星際祝福！對決初始勝場 +${gain}！`);
+                    state.pDuelWins += gain;
+                    playSound('event');
+                    updateDuelUI();
+                } else {
+                    logMsg(`⛲ 許願池：敵方獲得祝福！對決初始勝場 +1！`);
+                    state.eDuelWins += 1;
+                    playSound('event');
+                    updateDuelUI();
+                }
+            }
+        }
+
+        function logMsg(msg) {
+            let l = document.getElementById('logArea');
+            l.innerHTML += `<div>> ${msg}</div>`;
+            l.scrollTop = l.scrollHeight;
+        }
+
+        /* ================= SKILLS UI ================= */
+        function renderSkills() {
+            let c = document.getElementById('skillsContainer');
+            c.innerHTML = '';
+            SKILLS.forEach(sk => {
+                let isActive = state.activeSkill === sk.id;
+                let div = document.createElement('div');
+                div.className = `p-3 rounded-xl border flex flex-col gap-1 cursor-pointer transition ${isActive ? 'bg-yellow-900/50 border-yellow-400' : 'bg-slate-800/80 border-slate-700 hover:border-slate-500'}`;
+                div.onclick = () => selectSkill(sk.id);
+                div.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="text-2xl">${sk.icon}</span>
+                        <div class="font-bold text-yellow-300 text-sm">${sk.name}</div>
+                        ${isActive ? '<span class="ml-auto text-xs bg-yellow-500 text-black px-2 py-0.5 rounded font-bold">裝備中</span>' : ''}
+                    </div>
+                    <div class="text-[11px] text-gray-400">${sk.desc}</div>
+                `;
+                c.appendChild(div);
+            });
+        }
+
+        function toggleSkillsModal() {
+            document.getElementById('skillsModal').classList.toggle('hidden');
+            renderSkills();
+        }
+
+        function selectSkill(id) {
+            state.activeSkill = id;
+            let sk = SKILLS.find(s => s.id === id);
+            document.getElementById('activeSkillBtnLabel').textContent = sk.name;
+            playSound('step');
+            toggleSkillsModal();
+        }
+
+        /* ================= AUDIO & VFX ================= */
+        let actx = null, isMuted = false;
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('muteIcon').className = isMuted ? "fa-solid fa-volume-xmark" : "fa-solid fa-volume-high";
+        }
+        
+        function playSound(type) {
+            if (isMuted) return;
+            if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+            if (actx.state === 'suspended') actx.resume();
+            let t = actx.currentTime;
+            let osc = actx.createOscillator();
+            let gain = actx.createGain();
+            osc.connect(gain); gain.connect(actx.destination);
+
+            if (type === 'roll') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(800, t);
+                osc.frequency.exponentialRampToValueAtTime(100, t+0.1);
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.exponentialRampToValueAtTime(0.01, t+0.1);
+                osc.start(t); osc.stop(t+0.1);
+            } else if (type === 'win') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, t);
+                osc.frequency.setValueAtTime(800, t+0.1);
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.linearRampToValueAtTime(0.01, t+0.3);
+                osc.start(t); osc.stop(t+0.3);
+            } else if (type === 'lose') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(200, t);
+                osc.frequency.exponentialRampToValueAtTime(50, t+0.3);
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.linearRampToValueAtTime(0.01, t+0.3);
+                osc.start(t); osc.stop(t+0.3);
+            } else if (type === 'step') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, t);
+                gain.gain.setValueAtTime(0.05, t);
+                gain.gain.linearRampToValueAtTime(0.01, t+0.1);
+                osc.start(t); osc.stop(t+0.1);
+            } else if (type === 'event') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, t);
+                osc.frequency.linearRampToValueAtTime(1200, t+0.3);
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.linearRampToValueAtTime(0.01, t+0.5);
+                osc.start(t); osc.stop(t+0.5);
+            } else if (type === 'victory') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, t); // C5
+                osc.frequency.setValueAtTime(659.25, t+0.15); // E5
+                osc.frequency.setValueAtTime(783.99, t+0.3); // G5
+                osc.frequency.setValueAtTime(1046.50, t+0.45); // C6
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.linearRampToValueAtTime(0.01, t+1.0);
+                osc.start(t); osc.stop(t+1.0);
+                confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+            }
+        }
+
+        function runVFX() {
+            const canvas = document.getElementById('vfxCanvas');
+            const ctx = canvas.getContext('2d');
+            let w, h;
+            function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+            window.addEventListener('resize', resize);
+            resize();
+            
+            // Cyberpunk digital rain / particles
+            let pts = Array.from({length: 40}, () => ({
+                x: Math.random()*w, y: Math.random()*h, 
+                v: Math.random()*1 + 0.5, 
+                c: Math.random() > 0.5 ? '#06b6d4' : '#a855f7'
+            }));
+            
+            function step() {
+                ctx.clearRect(0, 0, w, h);
+                pts.forEach(p => {
+                    p.y += p.v; 
+                    if(p.y > h) { p.y = 0; p.x = Math.random() * w; }
+                    ctx.fillStyle = p.c;
+                    ctx.globalAlpha = 0.5;
+                    ctx.fillRect(p.x, p.y, 2, 8);
+                });
+                requestAnimationFrame(step);
+            }
+            step();
+        }
+    </script>
+</body>
+</html>
