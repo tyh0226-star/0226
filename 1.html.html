@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>星際撲克比大小：手牌自選大亨</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #020617;
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+
+        .cyber-glass {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Screen Shake Effect */
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            15% { transform: translate(-8px, 6px) rotate(-1deg); }
+            30% { transform: translate(8px, -6px) rotate(1deg); }
+            45% { transform: translate(-6px, -4px) rotate(-0.5deg); }
+            60% { transform: translate(6px, 4px) rotate(0.5deg); }
+            75% { transform: translate(-3px, 2px) rotate(0deg); }
+        }
+        .shake-active {
+            animation: screenShake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Monopoly Board Grid */
+        #board-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            max-width: 480px;
+            margin: 0 auto;
+            background: radial-gradient(circle at center, rgba(14, 165, 233, 0.12) 0%, rgba(2, 6, 23, 0.9) 75%);
+            border-radius: 1rem;
+            border: 1px solid rgba(56, 189, 248, 0.25);
+        }
+        .board-space {
+            position: absolute;
+            width: 16.66%;
+            height: 16.66%;
+            border: 1px solid rgba(14, 165, 233, 0.35);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.68rem;
+            text-align: center;
+            transition: all 0.3s;
+            background: rgba(15, 23, 42, 0.92);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.85);
+            border-radius: 6px;
+        }
+        .space-start { border-color: #f59e0b; box-shadow: inset 0 0 14px rgba(245,158,11,0.45); color: #fbbf24; }
+        .space-chance { border-color: #ec4899; box-shadow: inset 0 0 14px rgba(236,72,153,0.35); color: #f472b6; }
+        .space-fate { border-color: #a855f7; box-shadow: inset 0 0 14px rgba(168,85,247,0.35); color: #c084fc; }
+        .space-wish { border-color: #10b981; box-shadow: inset 0 0 14px rgba(16,185,129,0.35); color: #34d399; }
+        .space-wormhole { border-color: #3b82f6; box-shadow: inset 0 0 14px rgba(59,130,246,0.4); color: #60a5fa; }
+        .space-energy { border-color: #eab308; box-shadow: inset 0 0 14px rgba(234,179,8,0.35); color: #fde047; }
+
+        .token {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            box-shadow: 0 0 16px currentColor;
+        }
+        #token-player { background: #0891b2; color: #22d3ee; border: 2px solid #fff; }
+        #token-enemy { background: #dc2626; color: #f87171; border: 2px solid #fff; }
+
+        /* Holographic Poker Cards */
+        .poker-card {
+            width: 68px;
+            height: 98px;
+            border-radius: 10px;
+            background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
+            border: 2px solid rgba(56, 189, 248, 0.5);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 6px;
+            position: relative;
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6), inset 0 0 12px rgba(56, 189, 248, 0.15);
+            cursor: pointer;
+        }
+        @media (min-width: 640px) {
+            .poker-card { width: 78px; height: 112px; padding: 7px; }
+        }
+        .player-hand-card:hover {
+            transform: translateY(-14px) scale(1.06);
+            border-color: #22d3ee;
+            box-shadow: 0 12px 25px rgba(34, 211, 238, 0.45), inset 0 0 16px rgba(34, 211, 238, 0.3);
+            z-index: 15;
+        }
+        .card-suit-red { color: #fb7185; text-shadow: 0 0 8px rgba(251, 113, 133, 0.5); }
+        .card-suit-cyan { color: #38bdf8; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
+        .card-buffed {
+            border-color: #fbbf24 !important;
+            box-shadow: 0 0 18px rgba(251, 191, 36, 0.6), inset 0 0 12px rgba(251, 191, 36, 0.3) !important;
+        }
+
+        /* Face-down AI Card */
+        .card-back {
+            width: 56px;
+            height: 82px;
+            border-radius: 8px;
+            background: repeating-linear-gradient(
+                45deg,
+                #0f172a,
+                #0f172a 6px,
+                #1e1b4b 6px,
+                #1e1b4b 12px
+            );
+            border: 2px solid rgba(244, 63, 94, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+            transition: all 0.3s;
+        }
+        @media (min-width: 640px) {
+            .card-back { width: 64px; height: 92px; }
+        }
+
+        /* Arena Clash Card */
+        .arena-card {
+            width: 96px;
+            height: 138px;
+            border-radius: 12px;
+            background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
+            border: 2px solid #38bdf8;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 8px;
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.4);
+            animation: cardDeploy 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        @keyframes cardDeploy {
+            0% { transform: scale(0.4) translateY(30px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        /* Movement Die */
+        @keyframes spinDie {
+            0% { transform: rotate(0deg) scale(1); }
+            50% { transform: rotate(180deg) scale(1.25); }
+            100% { transform: rotate(360deg) scale(1); }
+        }
+        .die-rolling { animation: spinDie 0.45s ease-in-out; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+        ::-webkit-scrollbar-thumb { background: #0284c7; border-radius: 4px; }
+    </style>
+</head>
+<body id="appBody" class="min-h-screen flex flex-col relative selection:bg-cyan-500 selection:text-slate-950 pb-8">
+
+    <!-- Giant Sci-Fi VFX Canvas -->
+    <canvas id="vfxCanvas" class="fixed inset-0 pointer-events-none z-40"></canvas>
+
+    <!-- Header -->
+    <header class="relative z-20 w-full px-4 py-3 border-b border-cyan-500/30 bg-slate-950/90 backdrop-blur-md flex flex-wrap justify-between items-center gap-2">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-indigo-900 flex items-center justify-center text-xl shadow-[0_0_18px_rgba(8,145,178,0.6)] border border-cyan-400">
+                🃏
+            </div>
+            <div>
+                <h1 class="text-base sm:text-xl font-black font-orbitron bg-gradient-to-r from-cyan-300 via-sky-400 to-indigo-400 bg-clip-text text-transparent">
+                    星際撲克比大小：手牌自選大亨
+                </h1>
+                <div class="text-[11px] text-cyan-200/70">自選 5 張手牌心理博弈 ‧ 先奪 3 勝前進 ‧ 跑完 2 圈奪冠</div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <div class="px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-bolt"></i> 能量: <span id="energyVal" class="font-orbitron text-sm">3</span>/5
+            </div>
+            <button onclick="toggleSkillsModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-yellow-400/50 text-yellow-300 text-xs font-bold transition shadow-[0_0_10px_rgba(250,204,21,0.2)]">
+                <i class="fa-solid fa-microchip"></i> 戰術技能 (<span id="activeSkillBtnLabel">皇家徵召</span>)
+            </button>
+            <button onclick="toggleRulesModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-300 text-xs" title="遊戲規則">
+                <i class="fa-solid fa-question"></i>
+            </button>
+            <button onclick="toggleMute()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-gray-300" title="音效開關">
+                <i id="muteIcon" class="fa-solid fa-volume-high"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="relative z-10 w-full max-w-6xl mx-auto p-3 sm:p-4 flex-grow flex flex-col lg:flex-row gap-5 mt-2">
+        
+        <!-- Left: Monopoly Board -->
+        <section class="w-full lg:w-5/12 flex flex-col">
+            <div class="cyber-glass p-4 rounded-2xl w-full flex-grow flex flex-col justify-between">
+                <div class="flex justify-between items-center mb-3 px-2 bg-slate-900/70 py-2 rounded-xl border border-slate-700/80">
+                    <div class="text-cyan-400 font-orbitron font-bold text-sm">
+                        <i class="fa-solid fa-user-astronaut"></i> 玩家圈數: <span id="pLaps" class="text-white text-lg">0</span>/2
+                    </div>
+                    <div class="text-xs text-slate-400 font-bold">目標：2 圈奪冠</div>
+                    <div class="text-rose-400 font-orbitron font-bold text-sm">
+                        <i class="fa-solid fa-robot"></i> 電腦圈數: <span id="eLaps" class="text-white text-lg">0</span>/2
+                    </div>
+                </div>
+                
+                <div id="board-container">
+                    <!-- Center Board Hub -->
+                    <div class="absolute inset-[18%] rounded-xl border border-cyan-500/20 bg-slate-950/80 flex flex-col items-center justify-center p-3 text-center">
+                        <div class="text-[10px] font-orbitron tracking-widest text-cyan-400/80 mb-1">ORBITAL NAVIGATOR</div>
+                        <div id="moveDieDisplay" class="w-14 h-14 rounded-xl bg-slate-900 border-2 border-cyan-400 flex items-center justify-center text-3xl font-orbitron font-black text-cyan-300 shadow-[0_0_20px_rgba(34,211,238,0.3)] mb-2">
+                            🎲
+                        </div>
+                        <div id="boardStatusText" class="text-xs text-slate-300 font-medium">
+                            贏得 3 回合即可擲骰前進！
+                        </div>
+                    </div>
+
+                    <!-- Tokens -->
+                    <div id="token-player" class="token" title="玩家">👨‍🚀</div>
+                    <div id="token-enemy" class="token" title="電腦魔王">👾</div>
+                    <!-- 20 Board Spaces injected via JS -->
+                </div>
+
+                <!-- Legend -->
+                <div class="mt-3 grid grid-cols-3 gap-1.5 text-[10px] text-slate-300 bg-slate-900/60 p-2 rounded-xl border border-slate-800">
+                    <div>🏁 起點：過圈+1</div>
+                    <div>❓ 機會：前進1~3格</div>
+                    <div>💀 命運：後退1~3格</div>
+                    <div>⛲ 許願：下局先+1勝</div>
+                    <div>🌀 蟲洞：隨機傳送</div>
+                    <div>⚡ 充能：能量回復+2</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right: Hand-Selection Poker Arena -->
+        <section class="w-full lg:w-7/12 flex flex-col">
+            <div class="cyber-glass p-4 sm:p-5 rounded-2xl flex-grow flex flex-col justify-between relative border-cyan-500/40">
+                
+                <!-- Top Score & Round Info -->
+                <div class="flex justify-between items-center bg-slate-900/80 rounded-xl p-3 border border-slate-700/80 mb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-cyan-950 border border-cyan-500 flex items-center justify-center text-cyan-300 font-orbitron font-black text-xl" id="pDuelWins">0</div>
+                        <div>
+                            <div class="text-cyan-400 text-xs font-bold">玩家本局勝場</div>
+                            <div class="text-[10px] text-slate-400">點數大勝 (♠>♥>♦>♣)</div>
+                        </div>
+                    </div>
+
+                    <div class="text-center">
+                        <div class="px-3 py-1 rounded-full bg-indigo-950 border border-indigo-500/50 text-indigo-300 font-orbitron text-xs font-bold">
+                            SET <span id="setNumber">1</span> ‧ BO5
+                        </div>
+                        <div class="text-[10px] text-amber-400 mt-1 font-bold">先拿 3 勝移動</div>
+                    </div>
+
+                    <div class="flex items-center gap-3 text-right">
+                        <div>
+                            <div class="text-rose-400 text-xs font-bold">電腦本局勝場</div>
+                            <div class="text-[10px] text-slate-400">剩余手牌: <span id="aiHandCount">5</span> 張</div>
+                        </div>
+                        <div class="w-10 h-10 rounded-lg bg-rose-950 border border-rose-500 flex items-center justify-center text-rose-300 font-orbitron font-black text-xl" id="eDuelWins">0</div>
+                    </div>
+                </div>
+
+                <!-- AI Hidden Hand -->
+                <div class="flex flex-col items-center mb-2">
+                    <div class="text-[11px] text-rose-300/80 font-bold mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-robot"></i> 電腦魔王手牌區
+                    </div>
+                    <div id="aiHandContainer" class="flex justify-center gap-2 min-h-[82px] sm:min-h-[92px]">
+                        <!-- Face-down or revealed AI cards -->
+                    </div>
+                </div>
+
+                <!-- Center Clash Arena -->
+                <div class="my-2 py-3 px-4 rounded-2xl bg-slate-950/75 border border-cyan-500/25 flex flex-col items-center justify-center relative min-h-[185px]">
+                    <div id="clashBanner" class="text-xs font-bold text-cyan-300 mb-2 tracking-wide">
+                        請從下方手牌中選擇 1 張出牌！
+                    </div>
+
+                    <div class="flex items-center justify-center gap-6 sm:gap-12 w-full">
+                        <!-- Player Played Card Slot -->
+                        <div class="flex flex-col items-center">
+                            <div id="playerPlayedSlot" class="w-[96px] h-[138px] rounded-xl border-2 border-dashed border-cyan-500/40 flex items-center justify-center text-cyan-500/40 text-xs font-bold">
+                                玩家出牌區
+                            </div>
+                            <span class="text-[11px] text-cyan-400 font-bold mt-1">我方出牌</span>
+                        </div>
+
+                        <div class="flex flex-col items-center">
+                            <div class="text-2xl sm:text-3xl font-orbitron font-black bg-gradient-to-b from-amber-300 to-rose-500 bg-clip-text text-transparent">VS</div>
+                        </div>
+
+                        <!-- AI Played Card Slot -->
+                        <div class="flex flex-col items-center">
+                            <div id="enemyPlayedSlot" class="w-[96px] h-[138px] rounded-xl border-2 border-dashed border-rose-500/40 flex items-center justify-center text-rose-500/40 text-xs font-bold">
+                                電腦出牌區
+                            </div>
+                            <span class="text-[11px] text-rose-400 font-bold mt-1">敵方出牌</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Skill Cast Bar -->
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 px-3 py-2 rounded-xl border border-yellow-500/30 mb-2">
+                    <div class="flex items-center gap-2">
+                        <span id="equippedSkillIcon" class="text-xl">👑</span>
+                        <div>
+                            <div class="text-xs font-bold text-yellow-300" id="equippedSkillName">皇家徵召</div>
+                            <div class="text-[10px] text-slate-400" id="equippedSkillDesc">將手牌中最大的一張牌升級為 ♠A</div>
+                        </div>
+                    </div>
+                    <button id="btnCastSkill" onclick="activateCurrentSkill()" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black text-xs shadow-[0_0_15px_rgba(245,158,11,0.45)] transition transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> 發動技能 (耗能 <span id="skillCostLabel">2</span>)
+                    </button>
+                </div>
+
+                <!-- Player Selectable Hand -->
+                <div class="flex flex-col items-center">
+                    <div class="text-[11px] text-cyan-300 font-bold mb-2">
+                        你的手牌（點擊卡片立即出牌對決）
+                    </div>
+                    <div id="playerHandContainer" class="flex justify-center flex-wrap gap-2 sm:gap-3 min-h-[112px]">
+                        <!-- Selectable holographic poker cards -->
+                    </div>
+                </div>
+
+                <!-- Battle Log -->
+                <div id="logArea" class="mt-3 h-20 overflow-y-auto bg-slate-950/90 rounded-lg p-2 text-[11px] text-slate-300 border border-slate-800 font-mono space-y-0.5">
+                    <div class="text-cyan-400">> 星際撲克系統連線成功！已為雙方發放 5 張全息手牌。</div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <!-- Skills Selection Modal -->
+    <div id="skillsModal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center hidden p-4">
+        <div class="cyber-glass border border-yellow-500/50 p-5 rounded-2xl w-full max-w-4xl h-[82vh] flex flex-col">
+            <div class="flex justify-between items-center mb-3 border-b border-yellow-500/30 pb-3">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-orbitron font-bold text-yellow-400"><i class="fa-solid fa-microchip"></i> 20 種星際撲克戰術技能</h2>
+                    <p class="text-xs text-slate-400">選擇 1 項戰術技能帶入牌局，消耗能量發動逆轉戰局！</p>
+                </div>
+                <button onclick="toggleSkillsModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="flex-grow overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" id="skillsContainer">
+                <!-- 20 Skills generated in JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Rules Modal -->
+    <div id="rulesModal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center hidden p-4">
+        <div class="cyber-glass border border-cyan-500/50 p-6 rounded-2xl w-full max-w-lg">
+            <div class="flex justify-between items-center mb-3 border-b border-cyan-500/30 pb-2">
+                <h2 class="text-lg font-orbitron font-bold text-cyan-300">📖 遊戲規則說明</h2>
+                <button onclick="toggleRulesModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <ul class="text-xs text-slate-300 space-y-2 leading-relaxed">
+                <li><strong class="text-cyan-400">1. 手牌自選對決：</strong>每局開始時，玩家與電腦各自從 52 張標準撲克牌中抽取 <span class="text-amber-300 font-bold">5 張手牌</span>。</li>
+                <li><strong class="text-cyan-400">2. 比大小規則：</strong>每回合玩家點擊選擇 1 張手牌打出，電腦同時出一張牌。點數大者獲勝（<span class="text-amber-300 font-bold">A 最大 14 點 &gt; K &gt; Q &gt; J &gt; 10 ... &gt; 2 最小</span>）。</li>
+                <li><strong class="text-cyan-400">3. 同點比花色：</strong>若雙方打出相同點數，則依花色決勝：<span class="text-cyan-300 font-bold">♠ 黑桃 &gt; ♥ 紅心 &gt; ♦ 方塊 &gt; ♣ 梅花</span>。</li>
+                <li><strong class="text-cyan-400">4. 五戰三勝前進：</strong>先拿到 <span class="text-emerald-400 font-bold">3 勝</span> 的一方贏得本局，擲出移動骰（1~6 步）在星際大富翁地圖前進！</li>
+                <li><strong class="text-cyan-400">5. 兩圈奪冠：</strong>地圖設有起點、機會、命運、許願池、蟲洞與充能格，率先跑完 <span class="text-amber-400 font-bold">2 圈</span> 即獲得最終勝利！</li>
+            </ul>
+            <button onclick="toggleRulesModal()" class="mt-5 w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm">了解，開始對決！</button>
+        </div>
+    </div>
+
+    <!-- Victory / Game Over Modal -->
+    <div id="victoryModal" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-lg flex items-center justify-center hidden p-4">
+        <div class="cyber-glass border-2 border-amber-400 p-8 rounded-3xl w-full max-w-md text-center shadow-[0_0_50px_rgba(251,191,36,0.4)]">
+            <div id="victoryIcon" class="text-6xl mb-4">🏆</div>
+            <h2 id="victoryTitle" class="text-2xl sm:text-3xl font-orbitron font-black text-amber-300 mb-2">星際大亨總冠軍！</h2>
+            <p id="victoryDesc" class="text-sm text-slate-300 mb-6">你率先完成了 2 圈星際航行，征服了整座星系賭場！</p>
+            <button onclick="restartFullGame()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-orbitron font-bold text-base shadow-lg transition transform hover:scale-105">
+                <i class="fa-solid fa-rotate-right"></i> 再來一局 (NEW MATCH)
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* ================= POKER DECK & SUIT CONFIG ================= */
+        // Suit power: Spades (4) > Hearts (3) > Diamonds (2) > Clubs (1)
+        const SUITS = [
+            { id: 'spades', symbol: '♠', name: '黑桃', power: 4, colorClass: 'card-suit-cyan' },
+            { id: 'hearts', symbol: '♥', name: '紅心', power: 3, colorClass: 'card-suit-red' },
+            { id: 'diamonds', symbol: '♦', name: '方塊', power: 2, colorClass: 'card-suit-red' },
+            { id: 'clubs', symbol: '♣', name: '梅花', power: 1, colorClass: 'card-suit-cyan' }
+        ];
+
+        function getRankLabel(rank) {
+            if (rank === 14) return 'A';
+            if (rank === 13) return 'K';
+            if (rank === 12) return 'Q';
+            if (rank === 11) return 'J';
+            return String(rank);
+        }
+
+        function createShuffledDeck() {
+            const deck = [];
+            for (const suit of SUITS) {
+                for (let rank = 2; rank <= 14; rank++) {
+                    deck.push({
+                        rank,
+                        suit: suit.id,
+                        symbol: suit.symbol,
+                        suitName: suit.name,
+                        suitPower: suit.power,
+                        colorClass: suit.colorClass,
+                        buffed: false,
+                        revealed: false
+                    });
+                }
+            }
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        /* ================= 20 LUCKY POKER SKILLS ================= */
+        const POKER_SKILLS = [
+            { id: 0, name: "皇家徵召", cost: 2, icon: "👑", desc: "將手牌中最大的一張牌直接升級為 ♠A！" },
+            { id: 1, name: "超頻增幅", cost: 1, icon: "⚡", desc: "使你目前所有手牌的點數 +2（上限 A）" },
+            { id: 2, name: "全息透視", cost: 1, icon: "👁️", desc: "揭露電腦手中 2 張隱藏手牌的真實點數！" },
+            { id: 3, name: "量子置換", cost: 2, icon: "🔄", desc: "將你手中最小的牌與電腦最大的牌強制交換！" },
+            { id: 4, name: "黑桃主宰", cost: 1, icon: "♠️", desc: "將你所有手牌的花色全部轉換為最強的 ♠黑桃！" },
+            { id: 5, name: "戰術重抽", cost: 1, icon: "🎴", desc: "棄掉所有低於 8 點的手牌，重新抽取等量新牌！" },
+            { id: 6, name: "引力壓制", cost: 2, icon: "🌑", desc: "使電腦所有手牌的點數 -3（最低降至 2）" },
+            { id: 7, name: "複製矩陣", cost: 2, icon: "🧬", desc: "複製你手中點數最大的一張牌，覆蓋最小的手牌！" },
+            { id: 8, name: "雙王降臨", cost: 3, icon: "🔥", desc: "將你手中最小的兩張牌直接變為 ♥K 與 ♠K！" },
+            { id: 9, name: "電磁干擾", cost: 1, icon: "📡", desc: "將電腦所有手牌的花色降級為最弱的 ♣梅花！" },
+            { id: 10, name: "奇點爆發", cost: 2, icon: "💥", desc: "若你手牌有偶數點數牌，全部點數 +3！" },
+            { id: 11, name: "奇數超載", cost: 2, icon: "📈", desc: "若你手牌有奇數點數牌，全部點數 +3！" },
+            { id: 12, name: "神盾護體", cost: 2, icon: "🛡️", desc: "本回合無論輸贏，至少保底為平手（不會失分）！" },
+            { id: 13, name: "雙倍推進", cost: 2, icon: "🚀", desc: "贏得本局（3勝）時，擲骰前進步數額外 +3 步！" },
+            { id: 14, name: "同花覺醒", cost: 2, icon: "✨", desc: "若你手牌中有兩張以上相同花色，全手牌 +3 點！" },
+            { id: 15, name: "命運篡改", cost: 1, icon: "🎲", desc: "隨機將你一張手牌變成 ♠A 或 ♥A！" },
+            { id: 16, name: "病毒腐化", cost: 2, icon: "🦠", desc: "將電腦手中最大的一張牌腐化為 ♣2！" },
+            { id: 17, name: "能量虹吸", cost: 0, icon: "🔋", desc: "立即抽取 1 張額外手牌並回復 1 點能量（每局限一次）" },
+            { id: 18, name: "精準狙擊", cost: 2, icon: "🎯", desc: "直接摧毀電腦手中點數最大的一張牌（電腦改抽隨機小牌）" },
+            { id: 19, name: "星際終結者", cost: 4, icon: "🌌", desc: "消耗 4 點能量，直接為你增加 1 個本局勝場！" }
+        ];
+
+        /* ================= 20-TILE MONOPOLY BOARD ================= */
+        const BOARD_SIZE = 20;
+        const GRID_DIM = 6;
+        const SPACE_TYPES = [
+            { type: 'start', name: '星際起點', icon: '🏁' },
+            { type: 'energy', name: '能量站', icon: '⚡' },
+            { type: 'chance', name: '機會', icon: '❓' },
+            { type: 'wish', name: '許願池', icon: '⛲' },
+            { type: 'fate', name: '命運', icon: '💀' },
+            { type: 'wormhole', name: '蟲洞', icon: '🌀' },
+            { type: 'chance', name: '機會', icon: '❓' },
+            { type: 'energy', name: '能量站', icon: '⚡' },
+            { type: 'fate', name: '命運', icon: '💀' },
+            { type: 'wish', name: '許願池', icon: '⛲' },
+            { type: 'wormhole', name: '蟲洞', icon: '🌀' },
+            { type: 'chance', name: '機會', icon: '❓' },
+            { type: 'fate', name: '命運', icon: '💀' },
+            { type: 'energy', name: '能量站', icon: '⚡' },
+            { type: 'wish', name: '許願池', icon: '⛲' },
+            { type: 'chance', name: '機會', icon: '❓' },
+            { type: 'fate', name: '命運', icon: '💀' },
+            { type: 'wormhole', name: '蟲洞', icon: '🌀' },
+            { type: 'wish', name: '許願池', icon: '⛲' },
+            { type: 'energy', name: '能量站', icon: '⚡' }
+        ];
+
+        /* ================= GAME STATE ================= */
+        let state = {
+            pPos: 0,
+            pLaps: 0,
+            pDuelWins: 0,
+            ePos: 0,
+            eLaps: 0,
+            eDuelWins: 0,
+            setNumber: 1,
+            deck: [],
+            playerHand: [],
+            aiHand: [],
+            energy: 3,
+            maxEnergy: 5,
+            activeSkillId: 0,
+            skillUsedThisTurn: false,
+            shieldActive: false,
+            boostSteps: 0,
+            siphonUsedThisSet: false,
+            isBusy: false,
+            winTargetLaps: 2
+        };
+
+        /* ================= INITIALIZATION ================= */
+        window.addEventListener('DOMContentLoaded', () => {
+            initBoard();
+            renderSkillsModal();
+            updateEquippedSkillUI();
+            startNewSet();
+            runStarfieldVFX();
+        });
+
+        function initBoard() {
+            const container = document.getElementById('board-container');
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                const cell = document.createElement('div');
+                cell.className = `board-space space-${SPACE_TYPES[i].type}`;
+                const coords = getGridXY(i);
+                cell.style.left = `${(coords.x / GRID_DIM) * 100}%`;
+                cell.style.top = `${(coords.y / GRID_DIM) * 100}%`;
+                cell.innerHTML = `<div class="text-base sm:text-lg leading-none mb-0.5">${SPACE_TYPES[i].icon}</div><div class="font-bold leading-tight">${SPACE_TYPES[i].name}</div>`;
+                container.appendChild(cell);
+            }
+            updateTokenPositions();
+        }
+
+        function getGridXY(idx) {
+            const maxIdx = GRID_DIM - 1;
+            if (idx < 6) return { x: idx, y: 0 };
+            if (idx < 10) return { x: maxIdx, y: idx - 5 };
+            if (idx < 16) return { x: maxIdx - (idx - 9), y: maxIdx };
+            return { x: 0, y: maxIdx - (idx - 15) };
+        }
+
+        function updateTokenPositions() {
+            const pXY = getGridXY(state.pPos);
+            const eXY = getGridXY(state.ePos);
+
+            const pLeft = (pXY.x / GRID_DIM) * 100 + (100 / GRID_DIM) / 2;
+            const pTop = (pXY.y / GRID_DIM) * 100 + (100 / GRID_DIM) / 2;
+            const eLeft = (eXY.x / GRID_DIM) * 100 + (100 / GRID_DIM) / 2;
+            const eTop = (eXY.y / GRID_DIM) * 100 + (100 / GRID_DIM) / 2;
+
+            const pToken = document.getElementById('token-player');
+            const eToken = document.getElementById('token-enemy');
+
+            pToken.style.left = `calc(${pLeft}% - 18px)`;
+            pToken.style.top = `calc(${pTop}% - 16px)`;
+            eToken.style.left = `calc(${eLeft}% - 10px)`;
+            eToken.style.top = `calc(${eTop}% - 12px)`;
+
+            document.getElementById('pLaps').textContent = state.pLaps;
+            document.getElementById('eLaps').textContent = state.eLaps;
+        }
+
+        /* ================= SET & HAND MANAGEMENT ================= */
+        function startNewSet() {
+            state.deck = createShuffledDeck();
+            state.playerHand = state.deck.splice(0, 5);
+            state.aiHand = state.deck.splice(0, 5);
+            state.skillUsedThisTurn = false;
+            state.shieldActive = false;
+            state.siphonUsedThisSet = false;
+            state.energy = Math.min(state.maxEnergy, state.energy + 1);
+
+            clearPlayedSlots();
+            updateAllUI();
+            document.getElementById('clashBanner').innerHTML = `<span class="text-cyan-300">第 ${state.setNumber} 局開始！請從下方 5 張手牌中點選 1 張出戰</span>`;
+            logMsg(`🃏 第 ${state.setNumber} 局發牌完成！雙方各獲得 5 張全息手牌。`);
+        }
+
+        function clearPlayedSlots() {
+            document.getElementById('playerPlayedSlot').innerHTML = `<span class="text-cyan-500/40 text-xs font-bold">玩家出牌區</span>`;
+            document.getElementById('enemyPlayedSlot').innerHTML = `<span class="text-rose-500/40 text-xs font-bold">電腦出牌區</span>`;
+        }
+
+        function renderHands() {
+            // Render Player Selectable Hand
+            const pContainer = document.getElementById('playerHandContainer');
+            pContainer.innerHTML = '';
+            state.playerHand.forEach((card, index) => {
+                const rankStr = getRankLabel(card.rank);
+                const cardEl = document.createElement('div');
+                cardEl.className = `poker-card player-hand-card ${card.colorClass} ${card.buffed ? 'card-buffed' : ''}`;
+                cardEl.onclick = () => onPlayerSelectCard(index);
+                cardEl.onmouseenter = () => playSound('hover');
+                cardEl.innerHTML = `
+                    <div class="flex justify-between items-center leading-none">
+                        <span class="font-orbitron font-black text-base sm:text-lg">${rankStr}</span>
+                        <span class="text-sm sm:text-base">${card.symbol}</span>
+                    </div>
+                    <div class="text-center text-2xl sm:text-3xl my-auto">${card.symbol}</div>
+                    <div class="flex justify-between items-center leading-none rotate-180">
+                        <span class="font-orbitron font-black text-base sm:text-lg">${rankStr}</span>
+                        <span class="text-sm sm:text-base">${card.symbol}</span>
+                    </div>
+                `;
+                pContainer.appendChild(cardEl);
+            });
+
+            // Render AI Hand (Hidden unless revealed by skill)
+            const aiContainer = document.getElementById('aiHandContainer');
+            aiContainer.innerHTML = '';
+            document.getElementById('aiHandCount').textContent = state.aiHand.length;
+            state.aiHand.forEach((card) => {
+                if (card.revealed) {
+                    const rankStr = getRankLabel(card.rank);
+                    const revEl = document.createElement('div');
+                    revEl.className = `poker-card !w-[56px] !h-[82px] sm:!w-[64px] sm:!h-[92px] !cursor-default border-rose-400 ${card.colorClass}`;
+                    revEl.innerHTML = `
+                        <div class="flex justify-between items-center text-xs font-orbitron font-bold">
+                            <span>${rankStr}</span><span>${card.symbol}</span>
+                        </div>
+                        <div class="text-center text-xl">${card.symbol}</div>
+                        <div class="text-[9px] text-center bg-rose-950/90 text-rose-200 rounded">已透視</div>
+                    `;
+                    aiContainer.appendChild(revEl);
+                } else {
+                    const backEl = document.createElement('div');
+                    backEl.className = 'card-back';
+                    backEl.innerHTML = `<i class="fa-solid fa-microchip text-rose-400/60 text-lg"></i>`;
+                    aiContainer.appendChild(backEl);
+                }
+            });
+        }
+
+        function renderArenaCard(slotId, card, borderColorClass) {
+            const rankStr = getRankLabel(card.rank);
+            const slot = document.getElementById(slotId);
+            slot.innerHTML = `
+                <div class="arena-card ${card.colorClass} ${borderColorClass}">
+                    <div class="flex justify-between items-center leading-none">
+                        <span class="font-orbitron font-black text-xl">${rankStr}</span>
+                        <span class="text-lg">${card.symbol}</span>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-4xl mb-1">${card.symbol}</div>
+                        <div class="text-[10px] font-bold opacity-80">${card.suitName} ${rankStr}</div>
+                    </div>
+                    <div class="flex justify-between items-center leading-none rotate-180">
+                        <span class="font-orbitron font-black text-xl">${rankStr}</span>
+                        <span class="text-lg">${card.symbol}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        /* ================= TURN COMBAT EXECUTION ================= */
+        async function onPlayerSelectCard(cardIndex) {
+            if (state.isBusy) return;
+            state.isBusy = true;
+
+            // Player plays chosen card
+            const playerCard = state.playerHand.splice(cardIndex, 1)[0];
+
+            // AI selects tactical card
+            const aiCardIndex = chooseAICardIndex(playerCard);
+            const aiCard = state.aiHand.splice(aiCardIndex, 1)[0];
+
+            renderHands();
+            playSound('deploy');
+            renderArenaCard('playerPlayedSlot', playerCard, '!border-cyan-400');
+            renderArenaCard('enemyPlayedSlot', aiCard, '!border-rose-400');
+
+            await sleep(450);
+
+            // Compare Cards: Rank first, then Suit Power
+            let outcome = 'draw';
+            if (playerCard.rank > aiCard.rank) {
+                outcome = 'player';
+            } else if (playerCard.rank < aiCard.rank) {
+                outcome = 'enemy';
+            } else {
+                if (playerCard.suitPower > aiCard.suitPower) outcome = 'player';
+                else if (playerCard.suitPower < aiCard.suitPower) outcome = 'enemy';
+            }
+
+            // Check Shield Skill
+            if (outcome === 'enemy' && state.shieldActive) {
+                outcome = 'draw';
+                state.shieldActive = false;
+                logMsg(`🛡️ 【神盾護體】發動！成功抵銷了本回合的敗北！`);
+            }
+
+            const pLabel = `${playerCard.symbol}${getRankLabel(playerCard.rank)}`;
+            const eLabel = `${aiCard.symbol}${getRankLabel(aiCard.rank)}`;
+
+            if (outcome === 'player') {
+                state.pDuelWins++;
+                playSound('win');
+                triggerGiantVFX('plasma');
+                triggerScreenShake();
+                document.getElementById('clashBanner').innerHTML = `<span class="text-cyan-300 text-sm">⚡ 勝利！你的 ${pLabel} 擊潰了敵方 ${eLabel}！</span>`;
+                logMsg(`✅ 回合勝！你打出 [${pLabel}] 壓制電腦 [${eLabel}] (目前 ${state.pDuelWins}: ${state.eDuelWins})`);
+            } else if (outcome === 'enemy') {
+                state.eDuelWins++;
+                playSound('lose');
+                triggerGiantVFX('supernova');
+                triggerScreenShake();
+                document.getElementById('clashBanner').innerHTML = `<span class="text-rose-400 text-sm">💥 敗北！敵方 ${eLabel} 壓制了你的 ${pLabel}！</span>`;
+                logMsg(`❌ 回合敗！電腦 [${eLabel}] 擊敗你的 [${pLabel}] (目前 ${state.pDuelWins}: ${state.eDuelWins})`);
+            } else {
+                playSound('step');
+                triggerGiantVFX('hex');
+                document.getElementById('clashBanner').innerHTML = `<span class="text-amber-300 text-sm">⚖️ 平手！雙方勢均力敵！</span>`;
+                logMsg(`⚖️ 平手！雙方打出 [${pLabel}] 與 [${eLabel}]。`);
+            }
+
+            state.skillUsedThisTurn = false;
+            updateAllUI();
+
+            await sleep(950);
+
+            // Check Set Completion (First to 3 wins, or out of cards)
+            if (state.pDuelWins >= 3) {
+                await handleSetWinner('player');
+                return;
+            } else if (state.eDuelWins >= 3) {
+                await handleSetWinner('enemy');
+                return;
+            } else if (state.playerHand.length === 0 || state.aiHand.length === 0) {
+                // Tie-breaker card if 5 cards exhausted without 3 wins
+                logMsg(`⚡ 5 張手牌已耗盡！緊急加發 1 張「驟死決勝牌」！`);
+                if (state.deck.length < 2) state.deck = createShuffledDeck();
+                state.playerHand.push(state.deck.pop());
+                state.aiHand.push(state.deck.pop());
+                clearPlayedSlots();
+                updateAllUI();
+            } else {
+                clearPlayedSlots();
+                document.getElementById('clashBanner').innerHTML = `<span class="text-cyan-300">請繼續選擇下一張手牌出戰！</span>`;
+            }
+
+            state.isBusy = false;
+        }
+
+        function chooseAICardIndex(playerCard) {
+            // Smart AI: 65% tactical choice, 35% unpredictable bluff
+            if (state.aiHand.length === 1) return 0;
+            const sortedIndices = state.aiHand
+                .map((c, idx) => ({ idx, score: c.rank * 10 + c.suitPower }))
+                .sort((a, b) => a.score - b.score);
+
+            if (Math.random() < 0.65) {
+                // Try to play highest card when close to winning, or mid-high card
+                if (state.eDuelWins === 2 || state.pDuelWins === 2) {
+                    return sortedIndices[sortedIndices.length - 1].idx;
+                }
+                const midIdx = Math.floor(sortedIndices.length / 2);
+                return sortedIndices[midIdx].idx;
+            }
+            return Math.floor(Math.random() * state.aiHand.length);
+        }
+
+        /* ================= SET WINNER & MONOPOLY MOVEMENT ================= */
+        async function handleSetWinner(winner) {
+            const isPlayer = winner === 'player';
+            const dieEl = document.getElementById('moveDieDisplay');
+            const statusText = document.getElementById('boardStatusText');
+
+            playSound('victory');
+            triggerGiantVFX('hex');
+
+            // Roll movement die (1-6)
+            dieEl.classList.add('die-rolling');
+            playSound('roll');
+            await sleep(450);
+            dieEl.classList.remove('die-rolling');
+
+            let steps = Math.floor(Math.random() * 6) + 1;
+            if (isPlayer && state.boostSteps > 0) {
+                steps += state.boostSteps;
+                logMsg(`🚀 【雙倍推進】生效！額外增加 ${state.boostSteps} 步！`);
+                state.boostSteps = 0;
+            }
+
+            dieEl.textContent = steps;
+            statusText.innerHTML = `<span class="${isPlayer ? 'text-cyan-300' : 'text-rose-400'} font-bold">${isPlayer ? '玩家' : '電腦'}贏得第 ${state.setNumber} 局，前進 ${steps} 步！</span>`;
+            logMsg(`🏆 【${isPlayer ? '玩家' : '電腦'}】率先奪得 3 勝！擲出移動骰前進 ${steps} 步！`);
+
+            // Reset set wins
+            state.pDuelWins = 0;
+            state.eDuelWins = 0;
+            state.setNumber++;
+            updateAllUI();
+
+            // Move token step by step
+            const wonMatch = await moveTokenSteps(winner, steps);
+            if (wonMatch) return;
+
+            // Start next set
+            await sleep(700);
+            startNewSet();
+            state.isBusy = false;
+        }
+
+        async function moveTokenSteps(who, steps) {
+            const posKey = who === 'player' ? 'pPos' : 'ePos';
+            const lapKey = who === 'player' ? 'pLaps' : 'eLaps';
+
+            for (let i = 0; i < steps; i++) {
+                state[posKey]++;
+                if (state[posKey] >= BOARD_SIZE) {
+                    state[posKey] = 0;
+                    state[lapKey]++;
+                    playSound('victory');
+                    logMsg(`🏁 ${who === 'player' ? '玩家' : '電腦'} 順利通過星際起點，完成第 ${state[lapKey]} 圈！`);
+                }
+                updateTokenPositions();
+                playSound('step');
+                await sleep(280);
+            }
+
+            // Check 2-Lap Victory Condition
+            if (state[lapKey] >= state.winTargetLaps) {
+                showVictoryScreen(who);
+                return true;
+            }
+
+            // Trigger Tile Event
+            await triggerTileEvent(who, state[posKey]);
+            return state[lapKey] >= state.winTargetLaps;
+        }
+
+        async function triggerTileEvent(who, spaceIdx) {
+            const space = SPACE_TYPES[spaceIdx];
+            const name = who === 'player' ? '玩家' : '電腦';
+
+            if (space.type === 'chance') {
+                const bonus = Math.floor(Math.random() * 2) + 1;
+                logMsg(`❓ 【機會格】${name} 獲得順風推進，額外前進 ${bonus} 步！`);
+                playSound('event');
+                await sleep(500);
+                await moveTokenSteps(who, bonus);
+            } else if (space.type === 'fate') {
+                const penalty = Math.floor(Math.random() * 2) + 1;
+                logMsg(`💀 【命運格】${name} 遭遇小行星帶干擾，後退 ${penalty} 步！`);
+                playSound('lose');
+                const posKey = who === 'player' ? 'pPos' : 'ePos';
+                for (let i = 0; i < penalty; i++) {
+                    state[posKey] = (state[posKey] - 1 + BOARD_SIZE) % BOARD_SIZE;
+                    updateTokenPositions();
+                    playSound('step');
+                    await sleep(260);
+                }
+            } else if (space.type === 'wish') {
+                if (who === 'player') {
+                    state.pDuelWins = 1;
+                    logMsg(`⛲ 【許願池】星神眷顧！玩家下一局初始直接獲得 1 勝！`);
+                } else {
+                    state.eDuelWins = 1;
+                    logMsg(`⛲ 【許願池】電腦獲得暗物質祝福！下一局初始獲得 1 勝！`);
+                }
+                playSound('event');
+                updateAllUI();
+            } else if (space.type === 'wormhole') {
+                const jump = Math.floor(Math.random() * 4) + 1;
+                logMsg(`🌀 【蟲洞躍遷】${name} 進入空間折疊通道，向前躍遷 ${jump} 格！`);
+                playSound('event');
+                await sleep(500);
+                await moveTokenSteps(who, jump);
+            } else if (space.type === 'energy') {
+                if (who === 'player') {
+                    state.energy = Math.min(state.maxEnergy, state.energy + 2);
+                    logMsg(`⚡ 【能量站】玩家核心充能完畢，能量 +2！`);
+                    playSound('event');
+                    updateAllUI();
+                }
+            }
+        }
+
+        function showVictoryScreen(winner) {
+            const isPlayer = winner === 'player';
+            playSound('victory');
+            triggerGiantVFX('plasma');
+            document.getElementById('victoryIcon').textContent = isPlayer ? '🏆' : '🤖';
+            document.getElementById('victoryTitle').textContent = isPlayer ? '恭喜奪冠！星際撲克大亨' : '電腦魔王率先完賽！';
+            document.getElementById('victoryDesc').textContent = isPlayer
+                ? '你憑藉精準的手牌心理博弈與戰術技能，率先完成 2 圈航行奪得總冠軍！'
+                : '電腦魔王率先跑完了 2 圈，調整你的戰術技能再挑戰一次吧！';
+            document.getElementById('victoryModal').classList.remove('hidden');
+        }
+
+        function restartFullGame() {
+            state.pPos = 0; state.pLaps = 0; state.pDuelWins = 0;
+            state.ePos = 0; state.eLaps = 0; state.eDuelWins = 0;
+            state.setNumber = 1; state.energy = 3;
+            state.isBusy = false;
+            document.getElementById('victoryModal').classList.add('hidden');
+            document.getElementById('moveDieDisplay').textContent = '🎲';
+            updateTokenPositions();
+            startNewSet();
+        }
+
+        /* ================= 20 TACTICAL POKER SKILLS LOGIC ================= */
+        function activateCurrentSkill() {
+            if (state.isBusy || state.skillUsedThisTurn) return;
+            const skill = POKER_SKILLS.find(s => s.id === state.activeSkillId);
+            if (!skill || state.energy < skill.cost) return;
+
+            if (skill.id === 17 && state.siphonUsedThisSet) {
+                logMsg(`⚠️ 【能量虹吸】每局只能發動一次！`);
+                return;
+            }
+
+            state.energy -= skill.cost;
+            state.skillUsedThisTurn = true;
+            playSound('event');
+            triggerGiantVFX('hex');
+
+            const hand = state.playerHand;
+            const aiHand = state.aiHand;
+
+            switch (skill.id) {
+                case 0: { // 皇家徵召
+                    if (hand.length > 0) {
+                        let maxIdx = 0;
+                        hand.forEach((c, i) => { if (c.rank > hand[maxIdx].rank) maxIdx = i; });
+                        hand[maxIdx] = { ...hand[maxIdx], rank: 14, suit: 'spades', symbol: '♠', suitName: '黑桃', suitPower: 4, colorClass: 'card-suit-cyan', buffed: true };
+                    }
+                    break;
+                }
+                case 1: { // 超頻增幅
+                    hand.forEach(c => { c.rank = Math.min(14, c.rank + 2); c.buffed = true; });
+                    break;
+                }
+                case 2: { // 全息透視
+                    let count = 0;
+                    aiHand.forEach(c => { if (!c.revealed && count < 2) { c.revealed = true; count++; } });
+                    break;
+                }
+                case 3: { // 量子置換
+                    if (hand.length > 0 && aiHand.length > 0) {
+                        let pMin = 0, aMax = 0;
+                        hand.forEach((c, i) => { if (c.rank < hand[pMin].rank) pMin = i; });
+                        aiHand.forEach((c, i) => { if (c.rank > aiHand[aMax].rank) aMax = i; });
+                        const temp = hand[pMin];
+                        hand[pMin] = { ...aiHand[aMax], buffed: true, revealed: false };
+                        aiHand[aMax] = temp;
+                    }
+                    break;
+                }
+                case 4: { // 黑桃主宰
+                    hand.forEach(c => { c.suit = 'spades'; c.symbol = '♠'; c.suitName = '黑桃'; c.suitPower = 4; c.colorClass = 'card-suit-cyan'; c.buffed = true; });
+                    break;
+                }
+                case 5: { // 戰術重抽
+                    for (let i = 0; i < hand.length; i++) {
+                        if (hand[i].rank < 8 && state.deck.length > 0) {
+                            hand[i] = { ...state.deck.pop(), buffed: true };
+                        }
+                    }
+                    break;
+                }
+                case 6: { // 引力壓制
+                    aiHand.forEach(c => { c.rank = Math.max(2, c.rank - 3); });
+                    break;
+                }
+                case 7: { // 複製矩陣
+                    if (hand.length >= 2) {
+                        let maxC = hand[0], minIdx = 0;
+                        hand.forEach((c, i) => {
+                            if (c.rank > maxC.rank) maxC = c;
+                            if (c.rank < hand[minIdx].rank) minIdx = i;
+                        });
+                        hand[minIdx] = { ...maxC, buffed: true };
+                    }
+                    break;
+                }
+                case 8: { // 雙王降臨
+                    const sorted = hand.map((c, i) => ({ i, r: c.rank })).sort((a, b) => a.r - b.r);
+                    if (sorted[0]) hand[sorted[0].i] = { rank: 13, suit: 'spades', symbol: '♠', suitName: '黑桃', suitPower: 4, colorClass: 'card-suit-cyan', buffed: true };
+                    if (sorted[1]) hand[sorted[1].i] = { rank: 13, suit: 'hearts', symbol: '♥', suitName: '紅心', suitPower: 3, colorClass: 'card-suit-red', buffed: true };
+                    break;
+                }
+                case 9: { // 電磁干擾
+                    aiHand.forEach(c => { c.suit = 'clubs'; c.symbol = '♣'; c.suitName = '梅花'; c.suitPower = 1; c.colorClass = 'card-suit-cyan'; });
+                    break;
+                }
+                case 10: { // 奇點爆發
+                    hand.forEach(c => { if (c.rank % 2 === 0) { c.rank = Math.min(14, c.rank + 3); c.buffed = true; } });
+                    break;
+                }
+                case 11: { // 奇數超載
+                    hand.forEach(c => { if (c.rank % 2 !== 0) { c.rank = Math.min(14, c.rank + 3); c.buffed = true; } });
+                    break;
+                }
+                case 12: { // 神盾護體
+                    state.shieldActive = true;
+                    break;
+                }
+                case 13: { // 雙倍推進
+                    state.boostSteps += 3;
+                    break;
+                }
+                case 14: { // 同花覺醒
+                    const counts = {};
+                    hand.forEach(c => counts[c.suit] = (counts[c.suit] || 0) + 1);
+                    if (Object.values(counts).some(v => v >= 2)) {
+                        hand.forEach(c => { c.rank = Math.min(14, c.rank + 3); c.buffed = true; });
+                    }
+                    break;
+                }
+                case 15: { // 命運篡改
+                    if (hand.length > 0) {
+                        const idx = Math.floor(Math.random() * hand.length);
+                        hand[idx] = { rank: 14, suit: 'spades', symbol: '♠', suitName: '黑桃', suitPower: 4, colorClass: 'card-suit-cyan', buffed: true };
+                    }
+                    break;
+                }
+                case 16: { // 病毒腐化
+                    if (aiHand.length > 0) {
+                        let aMax = 0;
+                        aiHand.forEach((c, i) => { if (c.rank > aiHand[aMax].rank) aMax = i; });
+                        aiHand[aMax] = { rank: 2, suit: 'clubs', symbol: '♣', suitName: '梅花', suitPower: 1, colorClass: 'card-suit-cyan', revealed: true };
+                    }
+                    break;
+                }
+                case 17: { // 能量虹吸
+                    state.siphonUsedThisSet = true;
+                    state.energy = Math.min(state.maxEnergy, state.energy + 1);
+                    if (state.deck.length > 0) hand.push({ ...state.deck.pop(), buffed: true });
+                    break;
+                }
+                case 18: { // 精準狙擊
+                    if (aiHand.length > 0) {
+                        let aMax = 0;
+                        aiHand.forEach((c, i) => { if (c.rank > aiHand[aMax].rank) aMax = i; });
+                        aiHand[aMax] = { rank: 3, suit: 'diamonds', symbol: '♦', suitName: '方塊', suitPower: 2, colorClass: 'card-suit-red', revealed: true };
+                    }
+                    break;
+                }
+                case 19: { // 星際終結者
+                    state.pDuelWins = Math.min(3, state.pDuelWins + 1);
+                    if (state.pDuelWins >= 3) {
+                        updateAllUI();
+                        state.isBusy = true;
+                        handleSetWinner('player');
+                        return;
+                    }
+                    break;
+                }
+            }
+
+            logMsg(`✨ 發動戰術技能【${skill.name}】！${skill.desc}`);
+            updateAllUI();
+        }
+
+        function updateAllUI() {
+            document.getElementById('pDuelWins').textContent = state.pDuelWins;
+            document.getElementById('eDuelWins').textContent = state.eDuelWins;
+            document.getElementById('setNumber').textContent = state.setNumber;
+            document.getElementById('energyVal').textContent = state.energy;
+
+            const skill = POKER_SKILLS.find(s => s.id === state.activeSkillId);
+            const btn = document.getElementById('btnCastSkill');
+            btn.disabled = state.isBusy || state.skillUsedThisTurn || state.energy < skill.cost;
+
+            renderHands();
+        }
+
+        function updateEquippedSkillUI() {
+            const skill = POKER_SKILLS.find(s => s.id === state.activeSkillId);
+            document.getElementById('activeSkillBtnLabel').textContent = skill.name;
+            document.getElementById('equippedSkillIcon').textContent = skill.icon;
+            document.getElementById('equippedSkillName').textContent = skill.name;
+            document.getElementById('equippedSkillDesc').textContent = skill.desc;
+            document.getElementById('skillCostLabel').textContent = skill.cost;
+        }
+
+        function renderSkillsModal() {
+            const container = document.getElementById('skillsContainer');
+            container.innerHTML = '';
+            POKER_SKILLS.forEach(sk => {
+                const isSelected = state.activeSkillId === sk.id;
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-xl border cursor-pointer transition flex flex-col justify-between ${isSelected ? 'bg-amber-950/60 border-amber-400 shadow-[0_0_15px_rgba(251,191,36,0.25)]' : 'bg-slate-900/80 border-slate-700 hover:border-cyan-500/50'}`;
+                card.onclick = () => {
+                    state.activeSkillId = sk.id;
+                    updateEquippedSkillUI();
+                    updateAllUI();
+                    playSound('step');
+                    toggleSkillsModal();
+                };
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-1">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xl">${sk.icon}</span>
+                            <span class="font-bold text-sm text-amber-300">${sk.name}</span>
+                        </div>
+                        <span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 border border-amber-500/40 text-amber-200 font-bold">耗能 ${sk.cost}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-300 leading-snug">${sk.desc}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function toggleSkillsModal() {
+            renderSkillsModal();
+            document.getElementById('skillsModal').classList.toggle('hidden');
+        }
+
+        function toggleRulesModal() {
+            document.getElementById('rulesModal').classList.toggle('hidden');
+        }
+
+        function logMsg(msg) {
+            const area = document.getElementById('logArea');
+            const line = document.createElement('div');
+            line.textContent = `> ${msg}`;
+            area.appendChild(line);
+            area.scrollTop = area.scrollHeight;
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        /* ================= GIANT SCI-FI VFX & AUDIO ENGINE ================= */
+        let actx = null, isMuted = false;
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('muteIcon').className = isMuted ? 'fa-solid fa-volume-xmark text-rose-400' : 'fa-solid fa-volume-high';
+        }
+
+        function playSound(type) {
+            if (isMuted) return;
+            if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+            if (actx.state === 'suspended') actx.resume();
+            const t = actx.currentTime;
+            const osc = actx.createOscillator();
+            const gain = actx.createGain();
+            osc.connect(gain);
+            gain.connect(actx.destination);
+
+            if (type === 'hover') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(900, t);
+                gain.gain.setValueAtTime(0.02, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+                osc.start(t); osc.stop(t + 0.04);
+            } else if (type === 'deploy') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, t);
+                osc.frequency.exponentialRampToValueAtTime(850, t + 0.14);
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+                osc.start(t); osc.stop(t + 0.14);
+            } else if (type === 'win') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(520, t);
+                osc.frequency.exponentialRampToValueAtTime(1040, t + 0.25);
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+                osc.start(t); osc.stop(t + 0.25);
+            } else if (type === 'lose') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, t);
+                osc.frequency.exponentialRampToValueAtTime(55, t + 0.32);
+                gain.gain.setValueAtTime(0.12, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+                osc.start(t); osc.stop(t + 0.32);
+            } else if (type === 'step' || type === 'roll') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(580, t);
+                gain.gain.setValueAtTime(0.06, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+                osc.start(t); osc.stop(t + 0.08);
+            } else if (type === 'event') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, t);
+                osc.frequency.linearRampToValueAtTime(1320, t + 0.3);
+                gain.gain.setValueAtTime(0.1, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+                osc.start(t); osc.stop(t + 0.32);
+            } else if (type === 'victory') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523.25, t);
+                osc.frequency.setValueAtTime(659.25, t + 0.12);
+                osc.frequency.setValueAtTime(783.99, t + 0.24);
+                osc.frequency.setValueAtTime(1046.5, t + 0.36);
+                gain.gain.setValueAtTime(0.12, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+                osc.start(t); osc.stop(t + 0.8);
+            }
+        }
+
+        function triggerScreenShake() {
+            const body = document.getElementById('appBody');
+            body.classList.remove('shake-active');
+            void body.offsetWidth;
+            body.classList.add('shake-active');
+        }
+
+        let activeBursts = [];
+        function triggerGiantVFX(style) {
+            const cx = window.innerWidth * 0.65;
+            const cy = window.innerHeight * 0.45;
+            const colors = style === 'plasma' ? ['#22d3ee', '#38bdf8', '#facc15']
+                         : style === 'supernova' ? ['#fb7185', '#f97316', '#facc15']
+                         : ['#34d399', '#38bdf8', '#a855f7'];
+
+            for (let i = 0; i < 65; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 11 + 3;
+                activeBursts.push({
+                    x: cx,
+                    y: cy,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1.0,
+                    size: Math.random() * 5 + 2,
+                    color: colors[Math.floor(Math.random() * colors.length)]
+                });
+            }
+            activeBursts.push({ x: cx, y: cy, ring: true, radius: 10, life: 1.0, color: colors[0] });
+        }
+
+        function runStarfieldVFX() {
+            const canvas = document.getElementById('vfxCanvas');
+            const ctx = canvas.getContext('2d');
+            let w, h;
+            function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+            window.addEventListener('resize', resize);
+            resize();
+
+            const stars = Array.from({ length: 45 }, () => ({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                speed: Math.random() * 0.8 + 0.3,
+                color: Math.random() > 0.5 ? '#06b6d4' : '#818cf8'
+            }));
+
+            function loop() {
+                ctx.clearRect(0, 0, w, h);
+
+                // Subtle background cyber particles
+                stars.forEach(s => {
+                    s.y += s.speed;
+                    if (s.y > h) { s.y = 0; s.x = Math.random() * w; }
+                    ctx.fillStyle = s.color;
+                    ctx.globalAlpha = 0.25;
+                    ctx.fillRect(s.x, s.y, 2, 7);
+                });
+
+                // Giant clash bursts
+                for (let i = activeBursts.length - 1; i >= 0; i--) {
+                    const b = activeBursts[i];
+                    b.life -= 0.032;
+                    if (b.life <= 0) {
+                        activeBursts.splice(i, 1);
+                        continue;
+                    }
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    ctx.globalAlpha = b.life;
+                    if (b.ring) {
+                        b.radius += 16;
+                        ctx.strokeStyle = b.color;
+                        ctx.lineWidth = 5 * b.life;
+                        ctx.beginPath();
+                        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                        ctx.stroke();
+                    } else {
+                        b.x += b.vx;
+                        b.y += b.vy;
+                        b.vx *= 0.95;
+                        b.vy *= 0.95;
+                        ctx.fillStyle = b.color;
+                        ctx.beginPath();
+                        ctx.arc(b.x, b.y, b.size * b.life, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                }
+
+                requestAnimationFrame(loop);
+            }
+            loop();
+        }
+    </script>
+</body>
+</html>
